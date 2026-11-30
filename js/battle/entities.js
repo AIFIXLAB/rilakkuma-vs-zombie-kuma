@@ -5,6 +5,8 @@
   let UID = 1;
   RK.resetUid = () => { UID = 1; };
   const C = () => RK.Combat;
+  // multi-direction attack patterns: rows covered, cone slope (rows per cell), shoots backwards too
+  const MULTI = { tri: { rows: 1, slope: 0.6 }, fan5: { rows: 2, slope: 0.5 }, hex: { rows: 1, slope: 0.7, back: true } };
 
   // =========================== Bear unit ===========================
   class Unit {
@@ -48,7 +50,7 @@
       if (!d.atk || a.pattern === 'none') return;
       this.atkTimer -= dt * rate;
       if (this.atkTimer > 0) return;
-      const target = this.findTarget(b);
+      const target = MULTI[a.pattern] ? this.findAreaTarget(b, MULTI[a.pattern]) : this.findTarget(b);
       if (!target) {
         // VS only: the zombie base is a valid target for shooters whose range reaches the far edge
         if (b.mode === 'vs' && this.facing > 0 && ['single', 'burst', 'piercing', 'splash', 'spread'].includes(a.pattern) && this.x + d.range + 0.6 >= b.cols + 0.3) {
@@ -62,7 +64,31 @@
       this.atkTimer = d.attackSpeed;
       this.attack(b, target);
     }
-    canHitAir() { const p = this.data.attack.pattern; return ['single', 'burst', 'piercing', 'spread', 'chain', 'beam', 'splash'].includes(p); }
+    canHitAir() { const p = this.data.attack.pattern; return ['single', 'burst', 'piercing', 'spread', 'chain', 'beam', 'splash', 'tri', 'fan5', 'hex', 'bomb'].includes(p); }
+    // multi-direction shooters: any zombie in the rows their shots cover (both sides for 6-way)
+    findAreaTarget(b, m) {
+      let best = null, bd = 1e9; const R = this.data.range + 0.35;
+      for (const z of b.zombies) {
+        if (z.dying || z.dead || !z.targetable || Math.abs(z.row - this.row) > m.rows) continue;
+        if (z.flying && !this.canHitAir()) continue;
+        if (z.x > b.boardMax && z.x > this.x) continue;
+        const dx = (z.x - this.x) * this.facing;
+        if (m.back ? Math.abs(dx) > R : (dx < -0.25 || dx > R)) continue;
+        // a diagonal shot reaches row r after |r-row|/slope cells — skip zombies the cone cannot reach yet
+        if (z.row !== this.row && Math.abs(dx) < 1 / m.slope - 0.9) continue;
+        const d = Math.abs(dx) + Math.abs(z.row - this.row) * 0.5; if (d < bd) { bd = d; best = z; }
+      }
+      return best;
+    }
+    // fire one projectile along a direction: dir = +1 forward / -1 backward (relative to facing), slope = rows per cell
+    // the shot travels diagonally until it reaches lane row+lanes, then flies straight along that lane
+    fireDir(b, dir, slope, lanes, extra) {
+      const a = this.data.attack, d = dir * this.facing, sp = (a.projectileSpeed || 7), to = this.row + lanes;
+      if (to < 0 || to >= b.grid.rows) return;
+      b.spawnProjectile(Object.assign({ side: 'bear', row: this.row, rowf: this.row, toRow: to, vrow: lanes ? Math.sign(lanes) * slope * sp : 0, x: this.x + 0.35 * d, speed: sp * d, damage: this.data.atk * (this.terrain === 'Special Ground' ? 1.25 : 1),
+        type: a.damageType, pattern: 'single', status: a.status, ignoreDef: a.ignoreDef, img: (RK.Data.projectiles[a.projectile] || {}).asset || 'DONUT_NORMAL', scale: a.projectileScale || 1, tint: a.projectileTint,
+        range: this.data.range + 0.6, startX: this.x, crit: this.crit, antiAir: this.data.antiAir, hitsAir: true, source: this }, extra || {}));
+    }
     inFront(z, extra) { const dx = (z.x - this.x) * this.facing; return dx > -0.25 && dx <= this.data.range + 0.35 + (extra || 0); }
     // Targeting (doc 8.2): same row, in the facing direction, within range, closest to the base first (or closest when facing back)
     findTarget(b, row) {
@@ -120,20 +146,24 @@
           for (const dr of [-1, 0, 1]) { const r = this.row + dr; if (r < 0 || r >= b.grid.rows) continue; this.fireAt(b, dr === 0 ? target : null, r); }
           break;
         }
+        case 'tri': { const k = a.slope || 0.6; for (const n of [-1, 0, 1]) this.fireDir(b, 1, k, n); RK.Audio.play('projectile'); break; }
+        case 'fan5': { const k = a.slope || 0.5; for (const n of [-2, -1, 0, 1, 2]) this.fireDir(b, 1, k * (n ? Math.abs(n) : 1), n); RK.Audio.play('projectile'); break; }
+        case 'hex': { const k = a.slope || 0.7; for (const dir of [1, -1]) for (const n of [-1, 0, 1]) this.fireDir(b, dir, k, n); RK.Audio.play('projectile'); break; }
+        case 'bomb': this.fireAt(b, target, null, { cross: a.cross || 0.7 }); break;
         case 'burst': this.fireAt(b, target); this.burstLeft = a.shots - 1; this.burstT = a.burstGap; break;
         default:
           this.fireAt(b, target);
           if ((a.multi || 1) > 1) { this.burstLeft = a.multi - 1; this.burstT = 0.15; }
       }
     }
-    fireAt(b, target, row) {
+    fireAt(b, target, row, extra) {
       const a = this.data.attack; row = row == null ? this.row : row;
       if (!target && row === this.row) return;
       const dir = this.facing, lob = a.pattern === 'lob';
-      b.spawnProjectile({ side: 'bear', row, x: this.x + 0.35 * dir, speed: (a.projectileSpeed || 7) * dir, damage: this.data.atk * (this.terrain === 'Special Ground' ? 1.25 : 1), type: a.damageType,
+      b.spawnProjectile(Object.assign({ side: 'bear', row, x: this.x + 0.35 * dir, speed: (a.projectileSpeed || 7) * dir, damage: this.data.atk * (this.terrain === 'Special Ground' ? 1.25 : 1), type: a.damageType,
         pattern: lob ? 'splash' : a.pattern, splash: a.splashRadius || 0, status: a.status, ignoreDef: a.ignoreDef, img: (RK.Data.projectiles[a.projectile] || {}).asset || 'DONUT_NORMAL',
         scale: a.projectileScale || 1, tint: a.projectileTint, range: this.data.range + 0.6, startX: this.x, knock: a.knock || 0, crit: this.crit, antiAir: this.data.antiAir,
-        lob, targetX: lob && target ? target.x : null, hitsAir: !lob, source: this, arc: lob });
+        lob, targetX: lob && target ? target.x : null, targetRow: lob && target ? target.row : null, hitsAir: !lob, source: this, arc: lob, maxHits: a.maxHits || 0, freezeArea: a.freezeArea || null }, extra || {}));
       RK.Audio.play('projectile');
     }
     neighbors(b, radius) { return b.units.filter(u => u !== this && !u.dying && Math.abs(u.row - this.row) <= radius && Math.abs(u.col - this.col) <= radius); }

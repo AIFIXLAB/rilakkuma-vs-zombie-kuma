@@ -7,13 +7,16 @@
     enter(args) {
       RK.resetUid();
       this.args = args;
+      // online: both devices start from the same seed and replay the same commands (js/net/lockstep.js)
+      this.net = null; this.localPid = 0;
+      if (args.online) { RK.RNG.seed(args.online.seed); this.localPid = args.online.pid; }
       const st = this.stage = D.stages[args.stageId];
       this.mode = st.mode; this.practice = !!args.practice;
       this.map = D.maps[st.map]; this.grid = new RK.Grid(this.map); this.cols = this.map.cols; this.boardMax = this.cols + 0.35;
       this.mirror = this.mode === 'vs';
       this.scale = Object.assign({ hp: 1, atk: 1 }, st.scale || {});
       this.rules = st.rules || {};
-      this.t = 0; this.speed = RK.Save.data.settings.battleSpeed || 1; this.paused = false;
+      this.t = 0; this.speed = args.online ? 1 : (RK.Save.data.settings.battleSpeed || 1); this.paused = false;
       const bst = args.boosters || [];
       this.donuts = (this.rules.startingDonut || st.startingDonut || 150) + (bst.includes('BST_DONUT50') ? 75 : 0);
       this.factoryStartLevel = bst.includes('BST_FACTORY2') ? 2 : 1;
@@ -24,7 +27,8 @@
       this.skill = { gauge: bst.includes('BST_SKILL') ? 3 : 0.5, lastUse: [-99, -99] };
       this.boss = null;
       // ---- players & decks ----
-      const mkCards = (deck) => {
+      const mkCards = (deck, pid) => {
+        if (args.cards && args.cards[pid || 0]) return args.cards[pid || 0].map(c => JSON.parse(JSON.stringify(c)));   // online: each player's own upgraded stats
         let ids = ['FACTORY'].concat((deck || RK.Save.deck).filter(id => id !== 'FACTORY' && RK.Save.isOwned(id) && D.characters[id]));
         if (this.rules.noFactory) ids = ids.filter(id => id !== 'FACTORY');
         if (this.rules.roles) ids = ids.filter(id => this.rules.roles.includes(D.characters[id].role));
@@ -33,7 +37,7 @@
       this.players = [];
       if (this.mode === 'coop') {
         this.players.push({ id: 0, name: 'P1', cards: mkCards(args.deck).slice(0, 6), selected: null, cd: {}, bar: 'cards', side: 'left' });
-        this.players.push({ id: 1, name: 'P2', cards: mkCards(args.deck2 || args.deck).slice(0, 6), selected: null, cd: {}, bar: 'cards', side: 'right' });
+        this.players.push({ id: 1, name: 'P2', cards: mkCards(args.deck2 || args.deck, 1).slice(0, 6), selected: null, cd: {}, bar: 'cards', side: 'right' });
       } else if (this.mode === 'vs') {
         const v = args.vs || { bear: 'human', zombie: 'human' };
         this.vs = { bearCtl: v.bear, zombieCtl: v.zombie, brain: 100, brainT: 0, zBaseMax: st.baseHP, zBase: st.baseHP, timer: 240, bossUsed: false, unitLimit: 20, zLimit: 25,
@@ -41,10 +45,12 @@
         this.players.push({ id: 0, name: 'หมี', cards: mkCards(args.deck), selected: null, cd: {}, bar: 'cards', side: 'right' });
       } else this.players.push({ id: 0, name: 'P1', cards: mkCards(args.deck), selected: null, cd: {}, bar: 'cards', side: 'full' });
       this.players.forEach(p => p.cards.forEach(c => p.cd[c.id] = 0));
+      this.players.forEach(p => { p.trapBag = args.trapBags && args.trapBags[p.id] ? Object.assign({}, args.trapBags[p.id]) : null; });
       // free challenge traps (temporary, not from the bag)
       this.trapBag = {};
       for (const k in D.traps) this.trapBag[k] = this.rules.freeTraps ? this.rules.freeTraps : (RK.Save.data.traps[k] || 0);
       this.trapFromBag = !this.rules.freeTraps;
+      this.players.forEach(p => { if (!p.trapBag) p.trapBag = this.trapBag; });
       // ---- terrain (doc 4.4) ----
       (st.terrain || []).forEach(t => { const c = this.grid.get(t.row, t.col); if (c) { c.terrainType = t.type; if (t.type === 'Water') c.waterOnly = true; } });
       // ---- waves ----
@@ -56,10 +62,11 @@
       RK.Save.save('enter-stage');
       RK.Ev.emit('play', 1); if (this.mode === 'vs' || this.mode === 'coop') RK.Ev.emit('mpPlay', 1);
       RK.Audio.play('bgmBattle');
+      if (args.online) this.net = RK.Lockstep.attach(this, args.online);
       if (RK.BattleView) RK.BattleView.layout(this);
     },
     exit() { RK.UI.closeModal(); RK.Ev.ctx = {}; },
-    onHide() { if (this.state === 'play' && RK.Save.data.settings.autoPause && !RK.UI.modal) this.openPause(); },
+    onHide() { if (this.net) return; if (this.state === 'play' && RK.Save.data.settings.autoPause && !RK.UI.modal) this.openPause(); },
 
     // ======================= Waves (doc PART 13) =======================
     initWaves() {
@@ -137,6 +144,7 @@
     // ======================= VS (doc PART 17) =======================
     initVS() { this.waves = [{ spawns: [], members: [], started: true, spawnedAll: true }]; this.waveIdx = 0; this.totalZombies = 0; this.queue = []; this.spawnedCount = 0; },
     vsDeploy(zid, row) {
+      if (this.net && !this.net.applying) return this.net.local('zdeploy', { zid, row });
       const v = this.vs, info = D.vsZombies[zid];
       if (!info) return false;
       if (v.zcd[zid] > 0) { UI.toast('ซอมบี้ยังไม่พร้อม'); return false; }
@@ -221,6 +229,7 @@
     },
     // Placement flow doc 4.3: check cost -> show cells -> tap -> check empty -> check rules -> deduct -> create -> set row/col -> start AI -> HP bar
     place(card, r, c, pid) {
+      if (this.net && !this.net.applying) return this.net.local('place', { id: card.id, r, c, pid: pid || 0 });
       const p = this.players[pid || 0];
       const chk = this.canPlace(card, r, c, p);
       if (!chk.ok) { UI.toast(chk.why); return null; }
@@ -239,6 +248,7 @@
     sellValue(u) { let v = u.spent * 0.5; if (u.isFactory) for (let l = 2; l <= u.level; l++) v += CFG.factoryLevels[l].upgradeCost * 0.5; return Math.floor(v * Math.max(0.3, u.hp / u.maxHp) / 5) * 5; },
     // Sell a unit to free its cell (requested feature)
     sell(u) {
+      if (this.net && !this.net.applying) return this.net.local('sell', { uid: u && u.uid });
       if (!u || u.dying) return 0;
       const v = this.sellValue(u); this.donuts += v;
       u.dying = 0.3; u.sold = true; const cell = this.grid.cells[u.row][u.col]; cell.occupied = false; cell.unitId = null;
@@ -248,24 +258,28 @@
     },
     // Turn a unit left/right so it can hit zombies that slipped past (requested feature)
     rotate(u) {
+      if (this.net && !this.net.applying) return this.net.local('rotate', { uid: u && u.uid });
       if (!u || u.dying || u.isFactory) return;
       u.facing *= -1; u.atkTimer = Math.min(u.atkTimer, 0.3); u.anim.spawn = 0.2; this.stats.rotated++;
       if (u.facing < 0 && this.zombies.some(z => z.row === u.row && z.x < u.x && !z.dying)) RK.Ev.emit('rotate', 1);
     },
-    placeTrap(id, r, c) {
+    placeTrap(id, r, c, pid) {
+      if (this.net && !this.net.applying) return this.net.local('trap', { id, r, c, pid: pid || 0 });
       const def = D.traps[id], cell = this.grid.cells[r] && this.grid.cells[r][c];
       if (!cell) return null;
-      if (!(this.trapBag[id] > 0)) { UI.toast('ไม่มีกับดักนี้ในกระเป๋า — ซื้อได้ที่ร้านกับดัก'); return null; }
+      const bag = (this.players[pid || 0] || this.players[0]).trapBag || this.trapBag;
+      if (!(bag[id] > 0)) { UI.toast('ไม่มีกับดักนี้ในกระเป๋า — ซื้อได้ที่ร้านกับดัก'); return null; }
       if (cell.trapId) { UI.toast('ช่องนี้มีกับดักแล้ว'); return null; }
       if (this.traps.filter(t => t.alive && t.id === id).length >= def.maxPlacement) { UI.toast(`วาง ${def.nameTH} ได้สูงสุด ${def.maxPlacement} อัน`); return null; }
       if (this.donuts < def.cost) { UI.toast(`โดนัทไม่พอ (ต้องใช้ ${def.cost})`); return null; }
-      this.donuts -= def.cost; this.trapBag[id]--;
-      if (this.trapFromBag) RK.Save.data.traps[id] = Math.max(0, (RK.Save.data.traps[id] || 0) - 1);
+      this.donuts -= def.cost; bag[id]--;
+      if (this.trapFromBag && (!this.net || (pid || 0) === this.localPid)) RK.Save.data.traps[id] = Math.max(0, (RK.Save.data.traps[id] || 0) - 1);
       const t = new RK.Trap(this, def, r, c); this.traps.push(t); cell.trapId = t.uid;
       this.stats.trapsUsed++; RK.Ev.emit('trapUse', 1); this.fx('place', t); RK.Audio.play('unitPlace');
       return t;
     },
     collectDonut(d) {
+      if (this.net && !this.net.applying) return this.net.local('donut', { did: d.donutId, d });
       if (d.collected) return false;                 // guards double-tap
       d.collected = true; d.fly = 0.45; d.fromX = d.x; d.fromY = d.y;
       this.donuts += d.value; this.stats.donutsCollected++; this.stats.donutValue += d.value;
@@ -278,6 +292,7 @@
       return true;
     },
     upgradeFactory(u) {
+      if (this.net && !this.net.applying) return this.net.local('factory', { uid: u.uid });
       const next = CFG.factoryLevels[u.level + 1];
       if (!next) return false;
       if (this.donuts < next.upgradeCost) { UI.toast('โดนัทไม่พอสำหรับอัปเกรด'); return false; }
@@ -288,6 +303,7 @@
     },
     // ---- team skills (doc 16 Skill Buttons) ----
     useSkill(key, row, pid) {
+      if (this.net && !this.net.applying) return this.net.local('skill', { key, row, pid: pid || 0 });
       if (this.skill.gauge < 1) { UI.toast('เกจสกิลยังไม่เต็ม'); return false; }
       const combo = this.mode === 'coop' && this.t - this.skill.lastUse[1 - (pid || 0)] < 3;
       this.skill.gauge -= 1; this.skill.lastUse[pid || 0] = this.t;
@@ -303,7 +319,7 @@
       if (this.state !== 'play') return;
       this.baseHp = Math.max(0, this.baseHp - amount); this.baseShake = 0.3; this.baseHitT = this.t;
       const x = this.mirror ? RK.Engine.W - 210 : 210;
-      this.addDmgText(x + RK.RNG.range(-30, 30), 420, '-' + Math.round(amount), '#FF4B4B', 34);
+      this.addDmgText(x + RK.VRNG.range(-30, 30), 420, '-' + Math.round(amount), '#FF4B4B', 34);
       if (navigator.vibrate && RK.Save.data.settings.vibration) try { navigator.vibrate(40); } catch (e) { }
       if (this.baseHp <= 0) { if (this.mode === 'vs') this.endVS('zombie'); else this.lose(); }
     },
@@ -351,7 +367,11 @@
       this.updateMusic();
       if (this.banner) { this.banner.t -= dt; if (this.banner.t <= 0) this.banner = null; }
       if (this.result) { this.result.t += dt; return; }
+      if (this.net) { this.net.tick(dt); return; }   // online: advance only when both players' commands for this turn are known
       if (this.paused || RK.UI.modal) return;
+      this.stepCore(dt);
+    },
+    stepCore(dt) {
       if (this.state === 'intro') { this.introT -= dt; if (this.introT <= 0) this.state = 'play'; return; }
       for (let i = 0; i < this.speed; i++) this.sim(dt);
     },
@@ -406,6 +426,9 @@
         if (!p.alive) continue;
         p.age += dt; p.x += p.speed * dt;
         if (p.age > p.lifetime) { p.alive = false; continue; }
+        if (p.vrow) {   // diagonal leg: steer into the target lane, then fly straight
+          p.rowf += p.vrow * dt; if ((p.rowf - p.toRow) * Math.sign(p.vrow) >= 0) { p.rowf = p.toRow; p.vrow = 0; }
+          p.row = Math.round(p.rowf); if (Math.abs(p.rowf - p.row) > 0.3) continue; }
         if (p.side === 'bear') {
           if (Math.abs(p.x - p.startX) > p.range || p.x > this.cols + 1 || p.x < -1) {
             if (this.mode === 'vs' && p.x > this.cols + 0.3 && p.speed > 0) this.damageZombieBase(p.damage * 0.5);
@@ -417,9 +440,10 @@
             if (z.flying && !p.hitsAir) continue;
             if (p.x >= z.x - 0.3 && p.x <= z.x + 0.6) {
               p.hit.add(z.uid);
-              if (p.splash) { this.splash(p, z); }
+              if (p.cross) { this.crossBlast(p, z); }
+              else if (p.splash) { this.splash(p, z); }
               else { RK.Combat.applyDamage(this, z, p.damage, { type: p.type, canCrit: true, crit: p.crit, status: p.status, ignoreDef: p.ignoreDef, projectile: true, source: p.source, antiAir: p.antiAir }); if (p.knock) this.knock(z, p.knock * Math.sign(p.speed)); this.fx('hit', z); }
-              if (p.pattern !== 'piercing') { p.alive = false; break; }
+              if (p.pattern !== 'piercing' || (p.maxHits && p.hit.size >= p.maxHits)) { p.alive = false; break; }
             }
           }
         } else {
@@ -441,7 +465,25 @@
         .forEach(o => RK.Combat.applyDamage(this, o, o === z ? p.damage : p.damage * 0.6, { type: p.type, canCrit: true, crit: p.crit, status: p.status, ignoreDef: p.ignoreDef, projectile: true, source: p.source }));
       this.fx('explode', z);
     },
+    // explosive shell: full damage to the target, 4-direction blast (left/right in the row + the cells above/below)
+    crossBlast(p, z) {
+      const k = p.cross, opt = { type: p.type, canCrit: true, crit: p.crit, status: p.status, ignoreDef: p.ignoreDef, projectile: true, source: p.source };
+      RK.Combat.applyDamage(this, z, p.damage, opt);
+      this.zombies.filter(o => o !== z && !o.dying && !o.burrowed && o.targetable && (o.row === z.row && Math.abs(o.x - z.x) <= 1.2 || Math.abs(o.row - z.row) === 1 && Math.abs(o.x - z.x) <= 0.7))
+        .forEach(o => RK.Combat.applyDamage(this, o, p.damage * k, opt));
+      this.fx('explode', z); for (const dr of [-1, 1]) if (z.row + dr >= 0 && z.row + dr < this.grid.rows) this.fx('explode', { row: z.row + dr, x: z.x, side: 'zombie' });
+      this.shake = Math.max(this.shake || 0, 0.12);
+    },
+    // frozen whipped cream: shatters on landing, damages + freezes everything in a 3x3 block around the impact
+    freezeBurst(p) {
+      const f = p.freezeArea, row = p.row, x = p.x;
+      const hits = this.zombies.filter(o => !o.dying && !o.burrowed && Math.abs(o.row - row) <= 1 && Math.abs(o.x - x) <= 1.5);
+      hits.forEach(o => { RK.Combat.applyDamage(this, o, p.damage, { type: 'ice', canCrit: true, crit: p.crit, projectile: true, source: p.source }); RK.Combat.addStatus(o, { type: 'freeze', strength: 1, duration: f.duration }); });
+      for (let dr = -1; dr <= 1; dr++) if (row + dr >= 0 && row + dr < this.grid.rows) for (const dx of [-1, 0, 1]) this.fx('freeze', { row: row + dr, x: x + dx, side: 'zombie' });
+      return hits.length;
+    },
     lobLand(p) {
+      if (p.freezeArea) { this.freezeBurst(p); return; }
       const near = this.zombiesInRow(p.row).filter(z => !z.flying && !z.burrowed && Math.abs(z.x - p.x) <= Math.max(0.6, p.splash)).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
       if (near) this.splash(p, near); else this.fx('explode', { row: p.row, x: p.x, side: 'zombie' });
     },
@@ -526,7 +568,7 @@
     endVS(winner) {
       if (this.state !== 'play') return;
       this.state = 'ended';
-      const v = this.vs, human = v.bearCtl === 'human' && v.zombieCtl === 'cpu' ? 'bear' : v.zombieCtl === 'human' && v.bearCtl === 'cpu' ? 'zombie' : null;
+      const v = this.vs, human = this.net ? (v.bearCtl === 'human' ? 'bear' : 'zombie') : v.bearCtl === 'human' && v.zombieCtl === 'cpu' ? 'bear' : v.zombieCtl === 'human' && v.bearCtl === 'cpu' ? 'zombie' : null;
       let got = [];
       if (human && winner === human) { got = RK.Eco.grant({ gold: 300, exp: 40, zticket: 1 }); RK.Ev.emit('vsWin', 1); RK.Save.data.stats.wins++; }
       else if (!human && winner !== 'draw') { got = RK.Eco.grant({ gold: 150, exp: 20 }); RK.Ev.emit('vsWin', 1); }
@@ -538,7 +580,7 @@
     // ======================= Effects =======================
     fx(type, e, x, y) {
       if (e) { x = this.ux(e); y = this.uy(e); }
-      const max = { death: 0.6, place: 0.5, collect: 0.5, hit: 0.3, slash: 0.25, spray: 0.45, wind: 0.5, explode: 0.45, upgrade: 0.9, break: 0.5, heal: 0.6, shield: 0.6, beam: 0.2, trap: 0.5, roll: 0.8, roar: 0.8, summon: 0.6, jump: 0.5, dirt: 0.6 }[type] || 0.4;
+      const max = { death: 0.6, place: 0.5, collect: 0.5, hit: 0.3, slash: 0.25, spray: 0.45, wind: 0.5, explode: 0.45, freeze: 0.7, upgrade: 0.9, break: 0.5, heal: 0.6, shield: 0.6, beam: 0.2, trap: 0.5, roll: 0.8, roar: 0.8, summon: 0.6, jump: 0.5, dirt: 0.6 }[type] || 0.4;
       if (this.effects.length > 160) this.effects.shift();
       this.effects.push({ type, x, y, t: 0, max, row: e ? e.row : null, dir: e && e.facing ? e.facing * (this.mirror ? -1 : 1) : 1 });
     },
@@ -546,16 +588,17 @@
     fxLine(a, b) { this.lines.push({ x1: this.ux(a), y1: this.uy(a), x2: this.ux(b), y2: this.uy(b), t: 0 }); },
     damageNumber(target, dmg, type) {
       if (!RK.Save.data.settings.damageNumbers) return;
-      const x = this.ux(target) + RK.RNG.range(-18, 18), y = this.uy(target) - this.grid.cellH(target.row) * 0.55;
+      const x = this.ux(target) + RK.VRNG.range(-18, 18), y = this.uy(target) - this.grid.cellH(target.row) * 0.55;
       this.addDmgText(x, y, String(Math.round(dmg)), RK.Combat.COLORS[type] || '#fff', type === 'crit' || type === 'heavy' ? 36 : 28);
     },
     addDmgText(x, y, text, color, size) {
       if (this.dmgNums.length >= CFG.limits.maxDamageNumbers) this.dmgNums.shift();
       this.dmgNums.push({ x, y, text, color, size: size || 28, t: 0, max: 0.9 });
     },
-    restart() { RK.Engine.setScene(Battle, this.args); },
+    restart() { if (this.net) return this.net.backToRoom(); RK.Engine.setScene(Battle, this.args); },
     openPause() {
       if (this.result || RK.UI.modal) return;
+      if (this.net) return this.net.openMenu();   // online: the match keeps running (the other player is still playing)
       RK.Audio.play('buttonClick');
       const back = this.mode === 'story' ? () => RK.Engine.setScene(RK.Scenes.stageSelect, { town: this.stage.town }) : () => RK.Engine.setScene(RK.Scenes.lobby);
       const items = [['เล่นต่อ (Resume)', 'green', null], ['เริ่มใหม่ (Restart)', 'yellow', () => this.restart()],

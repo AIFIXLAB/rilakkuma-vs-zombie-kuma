@@ -13,10 +13,10 @@
     zombieCpu(b) {
       const v = b.vs, opts = v.zcards.filter(id => (v.zcd[id] || 0) <= 0 && D.vsZombies[id].brain <= v.brain && (!D.vsZombies[id].boss || (!v.bossUsed && b.t >= 90)));
       if (!opts.length) return;
-      if (RK.RNG.next() < 0.45 && v.brain < 300) return;     // save up sometimes
-      const id = opts.sort((p, q) => D.vsZombies[q].brain - D.vsZombies[p].brain)[Math.floor(RK.RNG.next() * Math.min(3, opts.length))];
+      if (RK.VRNG.next() < 0.45 && v.brain < 300) return;     // save up sometimes
+      const id = opts.sort((p, q) => D.vsZombies[q].brain - D.vsZombies[p].brain)[Math.floor(RK.VRNG.next() * Math.min(3, opts.length))];
       const rows = Array.from({ length: b.grid.rows }, (_, i) => i);
-      const weak = rows.map(r => ({ r, w: b.units.filter(u => u.row === r && !u.dying && u.data.atk).length + RK.RNG.next() })).sort((p, q) => p.w - q.w)[0].r;
+      const weak = rows.map(r => ({ r, w: b.units.filter(u => u.row === r && !u.dying && u.data.atk).length + RK.VRNG.next() })).sort((p, q) => p.w - q.w)[0].r;
       b.vsDeploy(id, weak);
     },
     // Bear bot: economy first, shooter in each threatened lane, shields in front, traps, skills, rotate vs flyers.

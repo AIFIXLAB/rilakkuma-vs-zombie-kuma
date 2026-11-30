@@ -14,7 +14,8 @@
         for (let i = 0; i < n; i++) slots.push(R(x0 + i * (cw + 8), 778, cw, 150));
         bars.push({ owner, kind, slots, x0, x1 });
       };
-      if (b.mode === 'coop') { mk(0, 8, 828, 8, 'bear'); mk(1, 844, 1664, 8, 'bear'); }
+      if (b.net && b.mode === 'coop') mk(b.localPid, 8, 1664, Math.min(12, b.players[b.localPid].cards.length + 2), 'bear');
+      else if (b.mode === 'coop') { mk(0, 8, 828, 8, 'bear'); mk(1, 844, 1664, 8, 'bear'); }
       else if (b.mode === 'vs') {
         if (b.vs.zombieCtl === 'human') mk('z', 8, 828, Math.max(1, b.vs.zcards.length), 'zombie');
         if (b.vs.bearCtl === 'human') mk(0, 844, 1664, Math.min(8, b.players[0].cards.length + 2), 'bear');
@@ -26,7 +27,7 @@
       if (bar.kind === 'zombie') return b.vs.zcards.map(id => ({ kind: 'zcard', id }));
       const p = b.players[bar.owner], n = bar.slots.length, items = [{ kind: 'trapToggle' }];
       if (p.bar === 'traps') {
-        const ids = Object.keys(D.traps).filter(k => b.trapBag[k] > 0);
+        const bag = p.trapBag || b.trapBag, ids = Object.keys(D.traps).filter(k => bag[k] > 0);
         const page = p.trapPage || 0, per = n - 3;
         ids.slice(page * per, page * per + per).forEach(id => items.push({ kind: 'trap', id }));
         while (items.length < n - 2) items.push({ kind: 'empty' });
@@ -54,7 +55,7 @@
       if (b.popup) { for (const o of b.popup.btns || []) if (U.inRect(x, y, o.r)) { o.fn(); b.popup = null; return; } b.popup = null; }
       // donuts first (screen coords)
       const Rr = CFG.donut.tapRadius; let best = null, bd = 1e9;
-      for (const d of b.donutItems) { if (d.collected) continue; const dd = Math.hypot(d.x - x, d.y - y); if (dd < Rr && dd < bd) { bd = dd; best = d; } }
+      for (const d of b.donutItems) { if (d.collected || d.pending) continue; const dd = Math.hypot(d.x - x, d.y - y); if (dd < Rr && dd < bd) { bd = dd; best = d; } }
       if (best) return b.collectDonut(best);
       // bars
       for (const bar of b.bars) if (x >= bar.x0 && x <= bar.x1 && y >= 770) { const items = View.slotItems(b, bar); bar.slots.forEach((r, i) => { if (U.inRect(x, y, r) && items[i]) View.tapSlot(b, bar, items[i]); }); return; }
@@ -65,7 +66,7 @@
         if (actor === 'z' && b.vs && b.vs.zselected) { if (b.vsDeploy(b.vs.zselected, cell.r)) b.vs.zselected = null; return; }
         const p = typeof actor === 'number' ? b.players[actor] : b.players.find(q => q.selected);
         if (p && p.selected) {
-          if (p.selected.trap) { if (b.placeTrap(p.selected.trap, cell.r, cell.c)) p.selected = null; return; }
+          if (p.selected.trap) { if (b.placeTrap(p.selected.trap, cell.r, cell.c, p.id)) p.selected = null; return; }
           if (b.place(p.selected, cell.r, cell.c, p.id)) p.selected = null; return;
         }
         const u = b.units.find(u => u.row === cell.r && u.col === cell.c && !u.dying);
@@ -150,7 +151,7 @@
     render(b, ctx) {
       const g = b.grid;
       ctx.save();
-      if (b.shake > 0) ctx.translate(RK.RNG.range(-6, 6) * b.shake, RK.RNG.range(-4, 4) * b.shake);
+      if (b.shake > 0) ctx.translate(RK.VRNG.range(-6, 6) * b.shake, RK.VRNG.range(-4, 4) * b.shake);
       // --- world (mirrored in VS) ---
       ctx.save();
       if (b.mirror) { ctx.translate(W(), 0); ctx.scale(-1, 1); }
@@ -178,7 +179,7 @@
       for (const p of b.projectiles) View.drawProjectile(b, ctx, p);
       ctx.restore();
       // --- screen-space overlays ---
-      for (const l of b.lines) { ctx.strokeStyle = `rgba(180,220,255,${1 - l.t / 0.2})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(l.x1, l.y1); for (let i = 1; i < 6; i++) ctx.lineTo(U.lerp(l.x1, l.x2, i / 6) + RK.RNG.range(-10, 10), U.lerp(l.y1, l.y2, i / 6) + RK.RNG.range(-10, 10)); ctx.lineTo(l.x2, l.y2); ctx.stroke(); }
+      for (const l of b.lines) { ctx.strokeStyle = `rgba(180,220,255,${1 - l.t / 0.2})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(l.x1, l.y1); for (let i = 1; i < 6; i++) ctx.lineTo(U.lerp(l.x1, l.x2, i / 6) + RK.VRNG.range(-10, 10), U.lerp(l.y1, l.y2, i / 6) + RK.VRNG.range(-10, 10)); ctx.lineTo(l.x2, l.y2); ctx.stroke(); }
       for (const f of b.effects) View.drawFx(b, ctx, f);
       for (const d of b.donutItems) View.drawDonut(b, ctx, d);
       for (const e of ents) View.drawHpBar(b, ctx, e);
@@ -192,6 +193,12 @@
       if (b.boss && !b.boss.dying) View.drawBossBar(b, ctx);
       if (b.state === 'intro') View.drawIntro(b, ctx);
       if (b.banner) View.drawBanner(b, ctx);
+      if (b.net && !b.result) {   // online badge + "waiting for the other device" overlay
+        const names = b.args.names || [], who = b.mode === 'vs' ? (b.net.side === 'bear' ? 'คุณ: ฝั่งหมี' : 'คุณ: ฝั่งซอมบี้') : (b.localPid === 0 ? 'คุณ: P1' : 'คุณ: P2');
+        UI.box(ctx, W() / 2 - 230, 104, 460, 40, 'rgba(36,119,184,0.85)', null, 20);
+        UI.text(ctx, `ออนไลน์ · ${who} · ${names.join(' + ')}`, W() / 2, 124, { size: 19, maxW: 440 });
+        if (b.netWait > 0.5) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, 300, W(), 200); UI.text(ctx, `รอข้อมูลจากอีกเครื่อง… ${Math.floor(b.netWait)} วิ`, W() / 2, 400, { size: 44 }); }
+      }
       if (b.tutorialStep >= 0 && b.tutorialStep < 3 && b.state === 'play') View.drawTutorial(b, ctx);
       if (b.result) View.drawResult(b, ctx);
     },
@@ -279,8 +286,11 @@
       if (e.side === 'bear' && e.facing < 0) UI.text(ctx, '◀', x - 14, y + 6, { size: 18, color: '#7FD7FF' });
     },
     drawProjectile(b, ctx, p) {
-      const g = b.grid, x = g.colToX(p.row, p.x);
-      let y = g.footY(p.row) - g.cellH(p.row) * 0.62;
+      const g = b.grid; let x, y;
+      if (p.vrow) {   // diagonal shot: interpolate between the two rows it is crossing (perspective board)
+        const r0 = Math.max(0, Math.min(g.rows - 1, Math.floor(p.rowf))), r1 = Math.min(g.rows - 1, r0 + 1), t = Math.max(0, Math.min(1, p.rowf - r0));
+        x = U.lerp(g.colToX(r0, p.x), g.colToX(r1, p.x), t); y = U.lerp(g.footY(r0) - g.cellH(r0) * 0.62, g.footY(r1) - g.cellH(r1) * 0.62, t);
+      } else { x = g.colToX(p.row, p.x); y = g.footY(p.row) - g.cellH(p.row) * 0.62; }
       if (p.arc) { const end = p.lob ? (p.targetX != null ? p.targetX : p.startX + p.range * Math.sign(p.speed)) : p.endX; const span = Math.max(0.5, Math.abs(end - p.startX)), k = U.clamp(Math.abs(p.x - p.startX) / span, 0, 1); y -= Math.sin(k * Math.PI) * (p.lob ? 120 : 70); }
       const img = A.tinted(p.img, p.tint); if (!img) return;
       const size = (p.side === 'bear' ? 44 : 58) * (p.scale || 1);
@@ -318,6 +328,9 @@
         case 'shield': ctx.strokeStyle = 'rgba(120,200,255,0.9)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(f.x, f.y, 40 + k * 30, 0, Math.PI * 2); ctx.stroke(); break;
         case 'roar': ctx.strokeStyle = 'rgba(255,80,60,0.8)'; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(f.x, f.y, 60 + k * 260, 0, Math.PI * 2); ctx.stroke(); break;
         case 'summon': case 'dirt': A.drawFit(ctx, 'UI_FX_CLOUD', f.x - 50, f.y, 100, 80); break;
+        case 'freeze': { ctx.fillStyle = 'rgba(190,235,255,0.55)'; ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 4;
+          const r = 34 + k * 14; ctx.beginPath(); for (let i = 0; i < 6; i++) { const t = i * Math.PI / 3 + k; ctx.lineTo(f.x + Math.cos(t) * r, f.y + Math.sin(t) * r * 0.7); } ctx.closePath(); ctx.fill(); ctx.stroke();
+          A.drawFit(ctx, 'UI_FX_TWINKLE', f.x - 18, f.y - 30, 36, 36); break; }
         case 'jump': A.drawFit(ctx, 'UI_FX_TWINKLE', f.x - 20, f.y - 40 - k * 40, 40, 40); break;
       }
       ctx.restore();
@@ -394,7 +407,7 @@
       if (it.kind === 'trapToggle' || it.kind === 'trapPage') {
         const on = p.bar === 'traps';
         UI.button(ctx, { label: it.kind === 'trapPage' ? 'หน้าถัดไป' : on ? 'การ์ด' : 'กับดัก', color: on ? 'blue' : 'brown', forcePill: true, x: r.x, y: r.y + 40, w: r.w, h: 76, size: 22 });
-        if (it.kind === 'trapToggle') { const n = Object.values(b.trapBag).reduce((s, v) => s + v, 0); A.drawFit(ctx, on ? 'DONUT_NORMAL' : 'TRAP_SPIKE', r.x + r.w / 2 - 26, r.y - 6, 52, 52); if (!on) UI.text(ctx, '×' + n, r.x + r.w - 18, r.y + 34, { size: 18 }); }
+        if (it.kind === 'trapToggle') { const n = Object.values(p.trapBag || b.trapBag).reduce((s, v) => s + v, 0); A.drawFit(ctx, on ? 'DONUT_NORMAL' : 'TRAP_SPIKE', r.x + r.w / 2 - 26, r.y - 6, 52, 52); if (!on) UI.text(ctx, '×' + n, r.x + r.w - 18, r.y + 34, { size: 18 }); }
         return;
       }
       if (it.kind === 'skill') {
@@ -409,7 +422,7 @@
       ctx.save();
       let sel = false, cost, cd = 0, cdMax = 1, img, name, count = null;
       if (it.kind === 'card') { const c = it.c; sel = p.selected === c; cost = c.cost; cd = p.cd[c.id]; cdMax = c.cooldown; img = A.skin(c.isFactory ? 'FACTORY_LV1' : c.asset, c.costume); name = c.nameTH; count = b.donuts >= c.cost && cd <= 0 ? Math.floor(b.donuts / c.cost) : null; }
-      else if (it.kind === 'trap') { const t = D.traps[it.id]; sel = p.selected && p.selected.trap === it.id; cost = t.cost; img = A.get(t.asset); name = t.nameTH; count = b.trapBag[it.id]; }
+      else if (it.kind === 'trap') { const t = D.traps[it.id]; sel = p.selected && p.selected.trap === it.id; cost = t.cost; img = A.get(t.asset); name = t.nameTH; count = (p.trapBag || b.trapBag)[it.id]; }
       else if (it.kind === 'zcard') { const z = D.enemies[it.id], info = D.vsZombies[it.id]; sel = b.vs.zselected === it.id; cost = info.brain; cd = b.vs.zcd[it.id] || 0; cdMax = info.cd; img = A.get(z.asset); name = z.nameTH; }
       const afford = it.kind === 'zcard' ? b.vs.brain >= cost : b.donuts >= cost;
       const lift = sel ? -14 : 0;
@@ -526,6 +539,12 @@
         btns.push({ label: 'ออก', color: 'blue', forcePill: true, action: exitTo });
         if (!Rz.endless) btns.push({ label: 'อัปเกรด', color: 'pink', forcePill: true, action: () => RK.Engine.setScene(RK.Scenes.collection) });
         btns.push({ label: 'ลองใหม่', color: 'green', forcePill: true, action: () => b.restart() });
+      }
+      if (b.net) {   // online: no restart — go back to the room (host starts the next match) or leave
+        btns.length = 0;
+        btns.push({ label: 'ออกจากห้อง', color: 'blue', forcePill: true, action: () => b.net.leave() });
+        btns.push({ label: 'กลับห้อง', color: 'green', forcePill: true, action: () => b.net.backToRoom() });
+        UI.text(ctx, 'ออนไลน์ · ' + (b.args.names || []).join(' + '), x + pw / 2, y + ph - 130, { size: 20, color: '#9A6A3A', outline: false });
       }
       const bw = 250, gap = 26, tw = btns.length * bw + (btns.length - 1) * gap;
       Rz.btns = btns.map((o, i) => Object.assign(o, { x: x + (pw - tw) / 2 + i * (bw + gap), y: y + ph - 108, w: bw, h: 80, size: 28 }));

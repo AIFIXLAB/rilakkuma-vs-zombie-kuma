@@ -1,0 +1,206 @@
+// ===== Online play: create a room (random 6-digit code) / join with a code, room lobby, match start =====
+// Two players on two different devices. Host chooses the mode (CO-OP stage, or VS and which side), the guest joins
+// with the code, the host presses start. Each player brings their OWN team with their own upgrades.
+(function () {
+  const UI = RK.UI, A = RK.Assets, E = RK.Engine, D = RK.Data;
+  const Scenes = RK.Scenes, R = Scenes.R;
+  const VERSION = () => D.config.version;
+
+  const O = RK.Online = {
+    partner: null, error: null, status: '', cfg: { mode: 'coop', stageId: 'CO-1', hostSide: 'bear' }, pendingRoom: null,
+    myInfo() {
+      const sd = RK.Save.data, deck = RK.Save.deck.filter(id => RK.Save.isOwned(id) && D.characters[id]);
+      const ids = ['FACTORY'].concat(deck.filter(i => i !== 'FACTORY')).slice(0, D.maxDeck + 1);
+      return { v: VERSION(), name: sd.profile.name, level: sd.profile.level, avatar: sd.profile.avatar, power: RK.Prog.teamPower(deck),
+        cards: ids.map(id => JSON.parse(JSON.stringify(RK.Prog.stats(id)))),
+        zdeck: Object.keys(sd.zombies.owned).filter(id => D.vsZombies[id]).slice(0, 8), traps: Object.assign({}, sd.traps) };
+    },
+    inBattle() { return E.scene === RK.Battle && RK.Battle.net && !RK.Battle.net.closed; },
+    onNet(ev, data) {
+      if (ev === 'hosting') { O.status = 'รอเพื่อนเข้าห้อง…'; O.error = null; }
+      if (ev === 'connected') {
+        O.error = null;
+        if (RK.Net.role === 'guest') { O.status = 'เชื่อมต่อแล้ว กำลังเข้าห้อง…'; RK.Net.send({ t: 'hello', p: O.myInfo() }); }
+        else O.status = 'เพื่อนกำลังเข้าห้อง…';
+      }
+      if (ev === 'closed') {
+        O.partner = null;
+        if (O.inBattle()) RK.Battle.net.lost('อีกฝ่ายออกจากเกมหรืออินเทอร์เน็ตหลุด');
+        if (RK.Net.role === 'host' && (RK.Net.peer || RK.Net.bc)) { RK.Net.state = 'hosting'; RK.Net.conn = null; O.status = 'เพื่อนออกจากห้อง — รอผู้เล่นใหม่…'; }
+        else { O.error = 'การเชื่อมต่อกับเจ้าของห้องขาด'; RK.Net.close(); if (E.scene === Scenes.onlineRoom) E.setScene(Scenes.online, { view: 'menu' }); }
+      }
+      if (ev === 'error') { O.error = data; O.status = ''; if (E.scene === Scenes.onlineRoom && RK.Net.state !== 'connected' && RK.Net.state !== 'hosting') E.setScene(Scenes.online, { view: RK.Net.role === 'guest' ? 'join' : 'menu' }); }
+    },
+    onMsg(m) {
+      switch (m.t) {
+        case 'hello': case 'player':
+          if (RK.Net.role !== 'host') return;
+          if (m.p.v !== VERSION()) { RK.Net.send({ t: 'reject', why: `เวอร์ชันเกมไม่ตรงกัน (ห้อง ${VERSION()} / คุณ ${m.p.v}) — รีเฟรชหน้าเว็บทั้งสองเครื่อง` }); return; }
+          O.partner = Object.assign(m.p, { inRoom: true }); O.status = '';
+          RK.Net.send({ t: 'welcome', p: O.myInfo(), cfg: O.cfg });
+          break;
+        case 'welcome':
+          if (RK.Net.role !== 'guest') return;
+          if (m.p.v !== VERSION()) { O.error = `เวอร์ชันเกมไม่ตรงกัน (ห้อง ${m.p.v} / คุณ ${VERSION()}) — รีเฟรชหน้าเว็บทั้งสองเครื่อง`; RK.Net.close(); return; }
+          O.partner = Object.assign(m.p, { inRoom: true }); O.cfg = m.cfg; O.status = '';
+          if (E.scene !== Scenes.onlineRoom && !O.inBattle()) E.setScene(Scenes.onlineRoom);
+          break;
+        case 'cfg': if (RK.Net.role === 'guest') O.cfg = m.cfg; break;
+        case 'reject': O.error = m.why; RK.Net.close(); E.setScene(Scenes.online, { view: 'menu' }); break;
+        case 'start': if (RK.Net.role === 'guest') O.enterBattle(m); break;
+        case 'leave':
+          if (O.inBattle()) RK.Battle.net.lost('อีกฝ่ายออกจากห้องแล้ว');
+          O.partner = null;
+          if (RK.Net.role === 'guest') { O.error = 'เจ้าของห้องปิดห้องแล้ว'; RK.Net.close(); if (!O.inBattle() && E.scene !== RK.Battle) E.setScene(Scenes.online, { view: 'menu' }); }
+          else { RK.Net.state = 'hosting'; RK.Net.conn = null; O.status = 'เพื่อนออกจากห้อง — รอผู้เล่นใหม่…'; }
+          break;
+      }
+    },
+    setCfg(c) { Object.assign(O.cfg, c); if (RK.Net.role === 'host' && RK.Net.connected()) RK.Net.send({ t: 'cfg', cfg: O.cfg }); },
+    canStart() { return RK.Net.role === 'host' && RK.Net.connected() && O.partner && O.partner.inRoom; },
+    // host: build the match (both teams, seed) and send it; both devices then enter the same battle
+    start() {
+      if (!O.canStart()) return;
+      const me = O.myInfo(), you = O.partner, c = O.cfg;
+      const m = { t: 'start', matchId: 'M' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), seed: Math.floor(Math.random() * 2 ** 31), mode: c.mode, stageId: c.mode === 'vs' ? 'VS' : c.stageId, hostSide: c.hostSide };
+      if (c.mode === 'coop') { m.cards = [me.cards, you.cards]; m.trapBags = [me.traps, you.traps]; m.names = [me.name, you.name]; }
+      else { const bear = c.hostSide === 'bear' ? me : you, zomb = c.hostSide === 'bear' ? you : me; m.cards = [bear.cards]; m.trapBags = [bear.traps]; m.zdeck = zomb.zdeck; m.names = [bear.name, zomb.name]; }
+      RK.Net.send(m);
+      O.enterBattle(JSON.parse(JSON.stringify(m)));   // same JSON round-trip the guest gets → bit-identical numbers
+    },
+    enterBattle(m) {
+      const host = RK.Net.role === 'host', online = { seed: m.seed, matchId: m.matchId };
+      const args = { stageId: m.stageId, online, cards: m.cards, trapBags: m.trapBags, names: m.names };
+      if (m.mode === 'vs') {
+        const side = host ? m.hostSide : (m.hostSide === 'bear' ? 'zombie' : 'bear');
+        online.side = side; online.pid = side === 'bear' ? 0 : -1;
+        args.vs = { bear: side === 'bear' ? 'human' : 'net', zombie: side === 'zombie' ? 'human' : 'net', zdeck: m.zdeck };
+      } else online.pid = host ? 0 : 1;
+      if (O.partner) O.partner.inRoom = false;
+      UI.closeModal(); E.setScene(RK.Battle, args);
+    }
+  };
+  // a shared link (…/?room=123456) opens the join screen with the code filled in
+  try { const m = /[?&]room=(\d{6})/.exec(location.search); if (m) O.pendingRoom = m[1]; } catch (e) { }
+
+  // ---------------- main online screen: create / join ----------------
+  Scenes.online = Scenes.make({
+    init(a) { this.view = a.view || (a.join ? 'join' : 'menu'); this.code = a.join || this.code || ''; if (a.join) setTimeout(() => this.tryJoin(), 50); },
+    tryJoin() {
+      if (this.code.length !== 6) return UI.toast('ใส่รหัสห้อง 6 หลัก');
+      O.error = null; O.status = 'กำลังเชื่อมต่อห้อง ' + this.code + '…'; O.partner = null; RK.Net.join(this.code);
+    },
+    draw(ctx) {
+      const sd = RK.Save.data;
+      Scenes.frame(ctx, { title: 'ออนไลน์', back: () => { if (this.view === 'menu') { RK.Net.close(); E.setScene(Scenes.modes, { tab: 4 }); } else { RK.Net.close(); O.status = ''; this.view = 'menu'; } } });
+      UI.panel(ctx, 40, 120, 700, 800, {});
+      UI.text(ctx, 'เล่นกับเพื่อนคนละเครื่อง', 390, 170, { size: 32, color: '#FF7FB0', outlineColor: '#6B3F1C' });
+      const steps = ['1. คนหนึ่งกด "สร้างห้อง" จะได้รหัสห้อง 6 หลัก', '2. ส่งรหัส (หรือปุ่มแชร์ลิงก์) ให้เพื่อน', '3. เพื่อนเปิดเกมนี้ในเครื่องตัวเอง → โหมดการเล่น → ออนไลน์ → "เข้าร่วมด้วยรหัส"', '4. เจ้าของห้องเลือกโหมด แล้วกด "เริ่มเกม"',
+        'แต่ละคนใช้ทีมและเลเวลตัวละครของตัวเอง · ได้รางวัลเข้าเซฟของตัวเอง', 'ต้องต่ออินเทอร์เน็ตทั้งสองเครื่อง (ใช้ได้ทั้ง Wi-Fi และ 4G/5G)'];
+      steps.forEach((s, i) => UI.para(ctx, s, 80, 230 + i * 100, 620, { size: 22, color: i < 4 ? '#6B3F1C' : '#9A6A3A' }));
+      UI.panel(ctx, 770, 120, 870, 800, {});
+      if (O.error) UI.para(ctx, '⚠ ' + O.error, 810, 820, 790, { size: 22, color: '#D33' });
+      else if (O.status) UI.text(ctx, O.status, 1205, 850, { size: 24, color: '#2477B8', outline: false, maxW: 790 });
+      if (this.view === 'menu') {
+        UI.btn(ctx, { x: 905, y: 220, w: 600, h: 130, label: 'สร้างห้อง', color: 'green', forcePill: true, size: 40 }, () => { O.error = null; this.view = 'create'; });
+        UI.btn(ctx, { x: 905, y: 400, w: 600, h: 130, label: 'เข้าร่วมด้วยรหัส', color: 'blue', forcePill: true, size: 40 }, () => { O.error = null; this.view = 'join'; });
+        UI.text(ctx, `ชื่อของคุณ: ${sd.profile.name} · Lv.${sd.profile.level}`, 1205, 600, { size: 24, color: '#6B3F1C', outline: false });
+        UI.text(ctx, `พลังทีมปัจจุบัน ${RK.Prog.teamPower(RK.Save.deck)}`, 1205, 645, { size: 22, color: '#9A6A3A', outline: false });
+        UI.btn(ctx, { x: 1030, y: 690, w: 350, h: 76, label: 'จัดทีมก่อนเล่น', color: 'yellow', forcePill: true, size: 24 }, () => E.setScene(Scenes.team, {}));
+      } else if (this.view === 'create') {
+        UI.text(ctx, 'เลือกโหมดของห้อง (เปลี่ยนในห้องได้)', 1205, 170, { size: 28, color: '#6B3F1C', outline: false });
+        const c = O.cfg, opts = [['coop', 'bear', 'CO-OP ช่วยกันป้องกัน'], ['vs', 'bear', 'VS: ฉันเป็นฝั่งหมี'], ['vs', 'zombie', 'VS: ฉันเป็นฝั่งซอมบี้']];
+        opts.forEach(([m, side, label], i) => UI.btn(ctx, { x: 810, y: 210 + i * 110, w: 790, h: 96, label, color: c.mode === m && (m === 'coop' || c.hostSide === side) ? 'pink' : 'gray', forcePill: true, size: 30 }, () => O.setCfg({ mode: m, hostSide: side })));
+        if (c.mode === 'coop') Scenes.onlineStagePicker(ctx, 1205, 570);
+        UI.btn(ctx, { x: 955, y: 690, w: 500, h: 110, label: 'สร้างห้อง ▶', color: 'green', forcePill: true, size: 36 }, () => { O.partner = null; O.error = null; O.status = 'กำลังสร้างห้อง…'; RK.Net.host(); E.setScene(Scenes.onlineRoom); });
+      } else {
+        UI.text(ctx, 'ใส่รหัสห้อง 6 หลัก', 1205, 170, { size: 30, color: '#6B3F1C', outline: false });
+        for (let i = 0; i < 6; i++) { UI.box(ctx, 880 + i * 112, 205, 96, 110, '#FFFFFF', i === this.code.length ? '#FF7FB0' : '#D9B98C', 16); if (this.code[i]) UI.text(ctx, this.code[i], 928 + i * 112, 262, { size: 56, color: '#6B3F1C', outline: false }); }
+        const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'ลบ', '0', 'เข้าห้อง'];
+        keys.forEach((k, i) => {
+          const x = 900 + (i % 3) * 210, y = 340 + Math.floor(i / 3) * 112, go = k === 'เข้าห้อง';
+          UI.btn(ctx, { x, y, w: 190, h: 96, label: k, color: go ? 'green' : k === 'ลบ' ? 'yellow' : 'blue', forcePill: true, size: go ? 28 : 40, disabled: go && (this.code.length !== 6 || RK.Net.state === 'joining') }, () => {
+            if (go) return this.tryJoin();
+            if (k === 'ลบ') this.code = this.code.slice(0, -1); else if (this.code.length < 6) this.code += k;
+            O.error = null;
+          });
+        });
+      }
+    }
+  });
+  // CO-OP stage picker (host): only stages the host has unlocked
+  Scenes.onlineStagePicker = function (ctx, cx, y, small) {
+    const sd = RK.Save.data, list = D.coopStages.filter((id, i) => i === 0 || sd.towns.unlocked.includes(i + 1));
+    let i = Math.max(0, list.indexOf(O.cfg.stageId)); if (list.indexOf(O.cfg.stageId) < 0) O.cfg.stageId = list[0];
+    const st = D.stages[O.cfg.stageId];
+    UI.btn(ctx, { x: cx - 390, y: y - 40, w: 80, h: 80, label: '◀', color: 'blue', forcePill: true, disabled: i <= 0 }, () => O.setCfg({ stageId: list[i - 1] }));
+    UI.btn(ctx, { x: cx + 310, y: y - 40, w: 80, h: 80, label: '▶', color: 'blue', forcePill: true, disabled: i >= list.length - 1 }, () => O.setCfg({ stageId: list[i + 1] }));
+    UI.text(ctx, st.name, cx, y - 8, { size: 28, color: '#6B3F1C', outline: false, maxW: 600 });
+    UI.text(ctx, `พลังแนะนำ ${st.recommendedPower} · ${st.waves.length} Wave`, cx, y + 28, { size: 20, color: '#9A6A3A', outline: false });
+  };
+
+  // ---------------- room lobby ----------------
+  function playerCard(ctx, x, y, w, p, label, color) {
+    UI.box(ctx, x, y, w, 300, '#FFF9EE', color, 20);
+    UI.text(ctx, label, x + w / 2, y + 30, { size: 22, color, outline: false });
+    if (!p) { UI.text(ctx, 'รอผู้เล่น…', x + w / 2, y + 150, { size: 34, color: '#B9A58A', outline: false }); return; }
+    UI.text(ctx, `${p.name}  ·  Lv.${p.level}`, x + w / 2, y + 70, { size: 28, color: '#6B3F1C', outline: false, maxW: w - 30 });
+    UI.text(ctx, `พลังทีม ${p.power}`, x + w / 2, y + 108, { size: 20, color: '#9A6A3A', outline: false });
+    const cards = (p.cards || []).slice(0, 9), cw = Math.min(80, (w - 30) / Math.max(1, cards.length));
+    cards.forEach((c, i) => A.fitImg(ctx, A.skin(c.isFactory ? 'FACTORY_LV1' : c.asset, c.costume), x + 15 + i * cw, y + 140, cw - 4, cw - 4, true));
+    if (p.inRoom === false) UI.text(ctx, '(ยังอยู่ที่หน้าผลการแข่ง)', x + w / 2, y + 260, { size: 20, color: '#B05050', outline: false });
+    else UI.text(ctx, '✓ อยู่ในห้อง', x + w / 2, y + 260, { size: 22, color: '#3E9A2B', outline: false });
+  }
+  Scenes.onlineRoom = Scenes.make({
+    init() { if (RK.Net.role === 'guest' && RK.Net.connected()) RK.Net.send({ t: 'player', p: O.myInfo() }); },
+    leave() { if (RK.Net.connected()) RK.Net.send({ t: 'leave' }); RK.Net.close(); O.partner = null; O.status = ''; E.setScene(Scenes.online, { view: 'menu' }); },
+    draw(ctx) {
+      const host = RK.Net.role === 'host', c = O.cfg, sd = RK.Save.data, me = { name: sd.profile.name, level: sd.profile.level, power: RK.Prog.teamPower(RK.Save.deck), cards: RK.Save.deck.map(id => RK.Prog.stats(id)) };
+      Scenes.frame(ctx, { title: 'ห้องออนไลน์', back: () => this.leave() });
+      // room code
+      UI.panel(ctx, 40, 120, 520, 800, {});
+      UI.text(ctx, 'รหัสห้อง', 300, 175, { size: 28, color: '#9A6A3A', outline: false });
+      const code = RK.Net.code || '······';
+      UI.box(ctx, 80, 205, 440, 130, '#FFFFFF', '#FF7FB0', 24); UI.text(ctx, RK.Net.state === 'starting' ? '…' : code.split('').join(' '), 300, 272, { size: 66, color: '#6B3F1C', outline: false });
+      if (host && RK.Net.code) {
+        UI.btn(ctx, { x: 90, y: 360, w: 420, h: 80, label: 'แชร์ / คัดลอกลิงก์ห้อง', color: 'yellow', forcePill: true, size: 24 }, () => {
+          const url = location.origin + location.pathname + '?room=' + RK.Net.code, text = `มาเล่น RILAKKUMA vs ZOMBIE KUMA กัน! รหัสห้อง ${RK.Net.code}`;
+          if (navigator.share) navigator.share({ title: 'RILAKKUMA vs ZOMBIE KUMA', text, url }).catch(() => { });
+          else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + url).then(() => UI.toast('คัดลอกลิงก์แล้ว'), () => UI.toast('รหัสห้อง ' + RK.Net.code));
+          else UI.toast('รหัสห้อง ' + RK.Net.code);
+        });
+        UI.para(ctx, 'ให้เพื่อนเปิดเกมนี้ → โหมดการเล่น → ออนไลน์ → เข้าร่วมด้วยรหัส แล้วพิมพ์รหัสนี้ (หรือเปิดลิงก์ที่แชร์)', 80, 470, 440, { size: 20, color: '#9A6A3A' });
+      } else if (!host) UI.para(ctx, 'คุณเป็นผู้เล่นที่เข้าร่วม · รอเจ้าของห้องกดเริ่มเกม', 80, 380, 440, { size: 22, color: '#9A6A3A' });
+      const st = { idle: 'ไม่ได้เชื่อมต่อ', starting: 'กำลังสร้างห้อง…', hosting: 'ห้องเปิดอยู่ · รอเพื่อน', joining: 'กำลังเชื่อมต่อ…', connected: 'เชื่อมต่อแล้ว ✓', closed: 'การเชื่อมต่อขาด' }[RK.Net.state] || RK.Net.state;
+      UI.text(ctx, st, 300, 640, { size: 26, color: RK.Net.connected() ? '#3E9A2B' : '#2477B8', outline: false });
+      if (O.status) UI.text(ctx, O.status, 300, 685, { size: 20, color: '#9A6A3A', outline: false, maxW: 470 });
+      if (O.error) UI.para(ctx, '⚠ ' + O.error, 70, 720, 460, { size: 20, color: '#D33' });
+      UI.btn(ctx, { x: 120, y: 810, w: 360, h: 80, label: 'ออกจากห้อง', color: 'red', forcePill: true, size: 26 }, () => this.leave());
+      // players
+      UI.panel(ctx, 580, 120, 1060, 800, {});
+      const meLabel = host ? 'คุณ (เจ้าของห้อง)' : 'คุณ', youLabel = host ? 'เพื่อน' : 'เจ้าของห้อง';
+      let sideMe = '', sideYou = '';
+      if (c.mode === 'vs') { const mySide = host ? c.hostSide : (c.hostSide === 'bear' ? 'zombie' : 'bear'); sideMe = mySide === 'bear' ? ' · ฝั่งหมี' : ' · ฝั่งซอมบี้'; sideYou = mySide === 'bear' ? ' · ฝั่งซอมบี้' : ' · ฝั่งหมี'; }
+      else { sideMe = host ? ' · P1' : ' · P2'; sideYou = host ? ' · P2' : ' · P1'; }
+      playerCard(ctx, 610, 150, 490, me, meLabel + sideMe, '#2477B8');
+      playerCard(ctx, 1120, 150, 490, O.partner, youLabel + sideYou, '#E0559A');
+      // mode
+      UI.text(ctx, c.mode === 'vs' ? 'โหมด: VS หมี ปะทะ ซอมบี้ (4 นาที)' : 'โหมด: CO-OP ช่วยกันป้องกันฐานเดียว', 1110, 500, { size: 28, color: '#6B3F1C', outline: false });
+      if (host) {
+        const opts = [['coop', 'bear', 'CO-OP'], ['vs', 'bear', 'VS (ฉัน=หมี)'], ['vs', 'zombie', 'VS (ฉัน=ซอมบี้)']];
+        opts.forEach(([m, side, label], i) => UI.btn(ctx, { x: 640 + i * 330, y: 535, w: 310, h: 72, label, color: c.mode === m && (m === 'coop' || c.hostSide === side) ? 'pink' : 'gray', forcePill: true, size: 24 }, () => O.setCfg({ mode: m, hostSide: side })));
+        if (c.mode === 'coop') Scenes.onlineStagePicker(ctx, 1110, 680);
+        else UI.text(ctx, 'ฝั่งซอมบี้ใช้การ์ดซอมบี้ของผู้เล่นฝั่งนั้น (ได้จากตู้ซอมบี้)', 1110, 680, { size: 22, color: '#9A6A3A', outline: false });
+        UI.btn(ctx, { x: 860, y: 770, w: 500, h: 110, label: 'เริ่มเกม ▶', color: 'green', forcePill: true, size: 38, disabled: !O.canStart(), why: !O.partner ? 'รอเพื่อนเข้าห้องก่อน' : 'รอเพื่อนกลับเข้าห้อง' }, () => O.start());
+      } else {
+        if (c.mode === 'coop') { const s = D.stages[c.stageId]; UI.text(ctx, s ? s.name : c.stageId, 1110, 600, { size: 30, color: '#6B3F1C', outline: false }); }
+        UI.text(ctx, 'รอเจ้าของห้องกด "เริ่มเกม"…', 1110, 760, { size: 30, color: '#2477B8', outline: false });
+        UI.text(ctx, 'อยากเปลี่ยนทีม: ออกจากห้อง → จัดทีม → เข้าห้องใหม่', 1110, 830, { size: 20, color: '#9A6A3A', outline: false });
+      }
+    }
+  });
+
+  // first lobby visit with ?room=123456 in the link → straight to the join screen
+  const lobbyEnter = Scenes.lobby.enter;
+  Scenes.lobby.enter = function (a) { lobbyEnter.call(this, a); if (O.pendingRoom) { const code = O.pendingRoom; O.pendingRoom = null; setTimeout(() => E.setScene(Scenes.online, { join: code }), 0); } };
+})();

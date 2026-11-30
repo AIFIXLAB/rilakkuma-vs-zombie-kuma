@@ -37,15 +37,22 @@
     return [];
   }
   function bought(it) { return RK.Save.data.shop.bought[it.key] || 0; }
-  function buy(it, evId) {
-    const sd = RK.Save.data;
-    if (it.limit && bought(it) >= it.limit) return UI.toast('ซื้อครบจำนวนแล้ว');
-    if (!RK.Eco.spend(it.cur, it.price, evId)) return UI.toast(`${RK.Eco.info(it.cur).name}ไม่พอ`);
+  // how many more packs of this item can be bought (limit) — characters/costumes are always 1
+  function maxPacks(it, evId) {
+    const done = evId ? (RK.EventsSys.state(evId).shop[it.key] || 0) : bought(it);
+    if (it.limit && done >= it.limit) return 0;
+    if (it.type === 'character' || it.type === 'costume') return 1;
+    return it.limit ? it.limit - done : 99;
+  }
+  function buy(it, evId, count) {
+    const sd = RK.Save.data; count = Math.max(1, Math.min(count || 1, maxPacks(it, evId) || 1));
+    if (!maxPacks(it, evId)) return UI.toast('ซื้อครบจำนวนแล้ว');
+    if (!RK.Eco.spend(it.cur, it.price * count, evId)) return UI.toast(`${RK.Eco.info(it.cur).name}ไม่พอ`);
     const key = it.type === 'fragment' || it.type === 'zcard' ? it.id : it.type === 'currency' || it.type === 'material' || it.type === 'booster' || it.type === 'trap' || it.type === 'equipment' || it.type === 'costume' || it.type === 'character' ? it.id : it.id;
-    const got = it.type === 'character' ? RK.Eco.giveCharacter(it.id) : RK.Eco.grant({ [key]: it.qty }, { event: evId });
-    if (evId) { const st = RK.EventsSys.state(evId); st.shop[it.key] = (st.shop[it.key] || 0) + 1; } else sd.shop.bought[it.key] = bought(it) + 1;
-    RK.Ev.emit('shopBuy', 1); RK.Save.save('shop'); RK.Audio.play('buttonClick');
-    UI.showRewards('ซื้อสำเร็จ!', got);
+    const got = it.type === 'character' ? RK.Eco.giveCharacter(it.id) : RK.Eco.grant({ [key]: it.qty * count }, { event: evId });
+    if (evId) { const st = RK.EventsSys.state(evId); st.shop[it.key] = (st.shop[it.key] || 0) + count; } else sd.shop.bought[it.key] = bought(it) + count;
+    RK.Ev.emit('shopBuy', count); RK.Save.save('shop'); RK.Audio.play('buttonClick');
+    UI.showRewards(count > 1 ? `ซื้อสำเร็จ! ×${count}` : 'ซื้อสำเร็จ!', got);
   }
   Scenes.buyItem = buy;
   Scenes.itemCard = function (ctx, it, r, owned, onTap, extra) {
@@ -62,15 +69,29 @@
     UI.btn(ctx, { x: r.x + 14, y: r.y + r.h - 68, w: r.w - 28, h: 58, label: lab, icon: lock ? null : RK.Eco.info(it.cur).icon, color: lock ? 'gray' : 'green', forcePill: true, size: 22, disabled: !!lock, why: lock }, onTap);
     if (it.was) { UI.text(ctx, `${it.was}`, r.x + r.w - 40, r.y + 22, { size: 16, color: '#B05050', outline: false }); ctx.strokeStyle = '#B05050'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(r.x + r.w - 64, r.y + 22); ctx.lineTo(r.x + r.w - 16, r.y + 22); ctx.stroke(); }
   };
+  // purchase dialog with a quantity picker: − / + / +10 / MAX (MAX = as many as you can afford, within the limit)
   Scenes.confirmBuy = function (it, evId) {
-    const inf = RK.Eco.info(it.id);
-    UI.openModal({ title: 'ยืนยันการซื้อ', w: 820, h: 480, draw(ctx, b) {
+    const inf = RK.Eco.info(it.id), st = { n: 1 };
+    const afford = () => Math.max(0, Math.min(maxPacks(it, evId), Math.floor(RK.Eco.get(it.cur, evId) / Math.max(1, it.price))));
+    const multi = maxPacks(it, evId) > 1;
+    UI.openModal({ title: 'ยืนยันการซื้อ', w: 900, h: multi ? 600 : 480, draw(ctx, b) {
+      const top = Math.max(1, maxPacks(it, evId)); st.n = Math.max(1, Math.min(st.n, top));
       A.fitImg(ctx, it.type === 'costume' ? A.skin('ATK_DONUT_KUMA', it.id) : A.tinted(inf.icon, inf.tint), b.x + 50, b.y + 70, 220, 220, true);
-      UI.text(ctx, inf.name + (it.qty > 1 ? ` ×${it.qty}` : ''), b.x + 300, b.y + 100, { size: 30, align: 'left', color: '#6B3F1C', outline: false, maxW: 480 });
-      UI.text(ctx, `ราคา ${it.price.toLocaleString()} ${RK.Eco.info(it.cur).name}`, b.x + 300, b.y + 160, { size: 26, align: 'left', color: '#B05050', outline: false });
+      UI.text(ctx, inf.name + (it.qty > 1 ? ` ×${it.qty}` : '') + (st.n > 1 ? `  (${st.n} ชุด = ${it.qty * st.n} ชิ้น)` : ''), b.x + 300, b.y + 100, { size: 28, align: 'left', color: '#6B3F1C', outline: false, maxW: 570 });
+      UI.text(ctx, `ราคา ${(it.price * st.n).toLocaleString()} ${RK.Eco.info(it.cur).name}` + (st.n > 1 ? `  (ชุดละ ${it.price.toLocaleString()})` : ''), b.x + 300, b.y + 160, { size: 26, align: 'left', color: '#B05050', outline: false, maxW: 570 });
       UI.text(ctx, `มีอยู่ ${RK.Eco.fmt(RK.Eco.get(it.cur, evId))}`, b.x + 300, b.y + 205, { size: 22, align: 'left', color: '#9A6A3A', outline: false });
-      if (it.limit) UI.text(ctx, `ซื้อได้อีก ${it.limit - (evId ? (RK.EventsSys.state(evId).shop[it.key] || 0) : bought(it))} ครั้ง`, b.x + 300, b.y + 250, { size: 22, align: 'left', color: '#9A6A3A', outline: false });
-    }, buttons: [{ label: 'ยกเลิก' }, { label: 'ซื้อ', action: () => buy(it, evId) }] });
+      if (it.limit) UI.text(ctx, `ซื้อได้อีก ${maxPacks(it, evId)} ครั้ง`, b.x + 300, b.y + 250, { size: 22, align: 'left', color: '#9A6A3A', outline: false });
+      if (multi) {
+        const y = b.y + 320, cx = b.x + b.w / 2;
+        UI.text(ctx, 'จำนวน', cx - 330, y + 32, { size: 26, color: '#6B3F1C', outline: false });
+        UI.btn(ctx, { x: cx - 260, y, w: 80, h: 64, label: '−', color: 'blue', forcePill: true, size: 34, disabled: st.n <= 1 }, () => { st.n--; });
+        UI.box(ctx, cx - 170, y, 140, 64, '#FFFFFF', '#D9B98C', 16); UI.text(ctx, String(st.n), cx - 100, y + 33, { size: 34, color: '#6B3F1C', outline: false });
+        UI.btn(ctx, { x: cx - 20, y, w: 80, h: 64, label: '+', color: 'blue', forcePill: true, size: 34, disabled: st.n >= top }, () => { st.n++; });
+        UI.btn(ctx, { x: cx + 70, y, w: 110, h: 64, label: '+10', color: 'yellow', forcePill: true, size: 24, disabled: st.n >= top }, () => { st.n = Math.min(top, st.n + 10); });
+        UI.btn(ctx, { x: cx + 190, y, w: 130, h: 64, label: 'MAX', color: 'pink', forcePill: true, size: 24 }, () => { const m = afford(); if (!m) UI.toast(`${RK.Eco.info(it.cur).name}ไม่พอ`); st.n = Math.max(1, m); });
+      }
+    }, buttons: [{ label: 'ยกเลิก' }, { label: 'ซื้อ', action: () => buy(it, evId, st.n) }] });
+    UI.modal._qty = st;   // exposed for tests
   };
 
   Scenes.shop = Scenes.make({

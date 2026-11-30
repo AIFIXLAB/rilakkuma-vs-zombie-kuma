@@ -3,9 +3,13 @@ window.RK = window.RK || {};
 RK.Data = RK.Data || {};
 
 RK.Data.config = {
-  version: '1.0.0-full',
+  version: '1.1.0',
   saveVersion: 2,
   screen: { width: 1672, height: 941 },       // logical resolution (matches the battlefield art)
+  // Online play (js/net/net.js). STUN lets most home Wi-Fi connect directly. Some mobile/carrier networks block direct
+  // connections and need a TURN relay: create a free account (e.g. metered.ca "Open Relay", 20 GB/month free), copy its
+  // ICE servers array and add the TURN entries here — { urls: 'turn:…', username: '…', credential: '…' }.
+  online: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] },
   fixedStep: 1 / 60,                           // simulation step (seconds)
   donut: {
     normalValue: 50,          // donuts added per normal donut picked up (tuned by playtest bot; doc 5.4 'Donut Value')

@@ -112,6 +112,9 @@
     pick(arr) { return arr[Math.floor(this.next() * arr.length)]; }
   };
   RK.RNG.seed(Date.now());
+  // visual-only randomness (screen shake, damage-number jitter, lightning wiggle). Never use RK.RNG for these:
+  // online play replays the same RK.RNG sequence on both devices, and rendering runs at a different rate on each.
+  RK.VRNG = { next: () => Math.random(), range: (a, b) => a + (b - a) * Math.random() };
 
   RK.util = {
     clamp: (v, a, b) => v < a ? a : v > b ? b : v,

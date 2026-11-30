@@ -139,5 +139,9 @@ for sid,fn,aid,n in [('a05','event_sakura_night.jpg','MAP_EV_SAKURA','Sakura Fes
     bg(sid,'Maps',fn,aid,n,'Battlefield',note='event map chosen by Claude')
 for sid,n in [('a15','Select Town screen (duplicate of townmap copy)')]:
     bg(sid,'Unassigned/Boards',f'{sid}_{n.split()[0].lower()}.jpg','UNA_'+sid.upper(),n,'Battlefield','unassigned','Extra board/alt — choose which town or event uses it')
+# ---- 6 new characters (user upload 2026-11-30, cut by alpha/white flood-fill into work/new6/) ----
+for aid,n,r in [('ATK_PILOT_KUMA','Pilot Gatling Kuma','3-Way Shooter'),('ATK_WHISK_KORI','Whisk Frost Kori','Freeze Lobber'),('ATK_UFO_TORI','UFO Plunger Tori','6-Way Shooter'),
+    ('ATK_SAILOR_KUMA','Sailor Cannon Kuma','Long Piercer'),('ATK_BRUSH_CAT','Brush Fan Cat','5-Way Spread'),('ATK_PEPPER_PANDA','Pepper Bomb Panda','Cross Bomber')]:
+    put(f'{W}/new6/{aid.lower()}.png','Characters/Attackers',aid.lower()+'.png',aid,n,'Attacker',r,'Right',note='new character set (user upload)')
 json.dump(M,open(f'{G}/Assets/asset_manifest.json','w'),ensure_ascii=False,indent=1)
 print(len(M))

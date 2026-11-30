@@ -118,7 +118,8 @@ RK.Data.handStages = {
 (function () {
   function rng(seed) { let s = seed >>> 0; return () => { s += 0x6D2B79F5; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const pick = (r, a) => a[Math.floor(r() * a.length)];
-  RK.Data.difficulty = d => ({ hp: Math.pow(1.0105, d - 1), atk: Math.pow(1.007, d - 1) });
+  // quantised so every device/browser gets bit-identical numbers (online lockstep needs identical simulations)
+RK.Data.difficulty = d => { const q = v => Math.round(v * 1e8) / 1e8; return { hp: q(Math.pow(1.0105, d - 1)), atk: q(Math.pow(1.007, d - 1)) }; };
 
   // Build waves from an enemy pool. opts: { d, waves, perWave, pools:{basic,special,ranged}, mini, boss, lanes, flavor }
   function buildWaves(r, o) {

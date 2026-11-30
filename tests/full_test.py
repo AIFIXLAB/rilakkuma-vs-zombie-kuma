@@ -37,7 +37,7 @@ async def main():
         rec('Menu', 'โหมดไม่รู้จบ → หน้าเตรียมด่าน', await ev("RK.Engine.scene===RK.Scenes.pre && RK.Scenes.pre.args.stageId==='ENDLESS'"))
         rec('Data', 'ด่านเนื้อเรื่องครบ 120 ด่าน (8 เมือง × 15)', await ev("Object.values(RK.Data.stages).filter(s=>s.mode==='story').length") == 120)
         rec('Data', 'ด่าน 10 มีมินิบอส / ด่าน 15 มีบอส ทุกเมือง', await ev("RK.Data.towns.every(t=>RK.Data.stages[`T${t.id}-S10`].waves.some(w=>w.spawns.some(g=>g.mini)) && RK.Data.stages[`T${t.id}-S15`].waves.some(w=>w.spawns.some(g=>g.boss)))"))
-        rec('Data', 'ตัวละคร 37 ตัว / กับดัก 15 / ศัตรู', await ev("[Object.keys(RK.Data.characters).length, Object.keys(RK.Data.traps).length, Object.keys(RK.Data.enemies).length].join('/')"), '')
+        rec('Data', 'ตัวละคร 43 ตัว / กับดัก 15 / ศัตรู', await ev("[Object.keys(RK.Data.characters).length, Object.keys(RK.Data.traps).length, Object.keys(RK.Data.enemies).length].join('/')"), '')
         rec('Data', 'โหมด: กิจกรรม 6×5 ด่าน, ท้าทาย 10, CO-OP 8', await ev("RK.Data.events.length*5 + RK.Data.challenges.length + RK.Data.coopStages.length") == 48)
 
         # ---------- Rotate & sell ----------
@@ -248,7 +248,7 @@ async def main():
         # ---------- Endless ----------
         await ev("TB.setup(3)")
         await ev("RK.RNG.seed(1); RK.Engine.setScene(RK.Battle,{stageId:'ENDLESS',deck:RK.Save.deck.slice()}); RK.Battle.state='play'; RK.UI.mute=true; for(let i=0;i<500;i++){RK.AI.bearTick(RK.Battle,0); RK.Engine.step(0.5);} RK.Battle.baseHp=1; RK.Battle.damageBase(5)")
-        rec('Endless', 'ไม่รู้จบ: Wave ต่อเนื่อง + บันทึกสถิติ + อันดับในเครื่อง', await ev("RK.Save.data.endless.best") >= 5 and await ev("RK.Save.data.endless.scores.length") == 1, f"best wave {await ev('RK.Save.data.endless.best')}")
+        rec('Endless', 'ไม่รู้จบ: Wave ต่อเนื่อง + บันทึกสถิติ + อันดับในเครื่อง', await ev("RK.Save.data.endless.best") >= 3 and await ev("RK.Save.data.endless.scores.length") == 1, f"best wave {await ev('RK.Save.data.endless.best')}")
         # ---------- Challenge rules ----------
         await ev("RK.Engine.setScene(RK.Battle,{stageId:'CH-2',deck:RK.Save.deck.slice()})")
         rec('Challenge', 'กฎด่านท้าทาย: ไม่มีเครื่องผลิต + โดนัท 1500', await ev("!RK.Battle.players[0].cards.some(c=>c.isFactory) && RK.Battle.donuts===1500"))

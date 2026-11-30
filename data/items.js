@@ -78,7 +78,10 @@ RK.Data.gachaBanners = [
   { id: 'COSTUME', name: 'Costume Banner', nameTH: 'ตู้ชุดแต่งตัว', pool: 'costumes', cost1: 120, cost10: 1080, currency: 'gems', ticket: 'tickets', pity: 30, art: 'ATK_KITCHEN_07',
     desc: 'ชุดสีพิเศษ (Gold, Shadow มีเฉพาะตู้นี้) · ซ้ำได้เพชรคืน 30' },
   { id: 'MATERIAL', name: 'Material Banner', nameTH: 'ตู้วัตถุดิบ', pool: 'materials', cost1: 1000, cost10: 9000, currency: 'gold', pity: 0, art: 'UI_ICON_MYSTERY_BOX',
-    desc: 'ใช้ทอง · วัตถุดิบอัปเกรด อุปกรณ์ และเศษตัวละคร' }
+    desc: 'ใช้ทอง · วัตถุดิบอัปเกรด อุปกรณ์ และเศษตัวละคร' },
+  { id: 'NEW6', name: 'New Heroes Banner', nameTH: 'ตู้ตัวละครใหม่!', pool: 'characters', rateUp: ['ATK_PILOT_KUMA', 'ATK_SAILOR_KUMA', 'ATK_UFO_TORI', 'ATK_WHISK_KORI', 'ATK_BRUSH_CAT', 'ATK_PEPPER_PANDA'], rateUpShare: 0.7,
+    cost1: 200, cost10: 1800, currency: 'gems', ticket: 'tickets', pity: 50, art: 'ATK_UFO_TORI',
+    desc: 'Rate-Up 6 ตัวใหม่ยิงหลายทิศ (70% ของระดับนั้น) · Pity 50 ได้ Legend (UFO Tori / Pepper Panda)' }
 ];
 RK.Data.zombieRarity = id => { const e = RK.Data.enemies[id]; return e.isBoss ? 'Legend' : (e.role === 'Tank' || e.fly || e.summon || e.heal) ? 'Epic' : e.role === 'Ranged' || e.armorHp || e.shieldHp || e.jump ? 'Rare' : 'Common'; };
 

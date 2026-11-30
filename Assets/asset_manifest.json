@@ -4431,5 +4431,83 @@
   "status": "unassigned",
   "source": "./หน้าจอเลือกเมืองริลัคคุมะพิกเซลสดใส.png",
   "note": "Extra board/alt — choose which town or event uses it"
+ },
+ {
+  "id": "ATK_PILOT_KUMA",
+  "name": "Pilot Gatling Kuma",
+  "type": "Attacker",
+  "role": "3-Way Shooter",
+  "file": "Assets/Characters/Attackers/atk_pilot_kuma.png",
+  "w": 320,
+  "h": 311,
+  "direction": "Right",
+  "status": "assigned",
+  "source": "user upload (6 new characters, 2026-11-30)",
+  "note": "new character set"
+ },
+ {
+  "id": "ATK_WHISK_KORI",
+  "name": "Whisk Frost Kori",
+  "type": "Attacker",
+  "role": "Freeze Lobber",
+  "file": "Assets/Characters/Attackers/atk_whisk_kori.png",
+  "w": 304,
+  "h": 320,
+  "direction": "Right",
+  "status": "assigned",
+  "source": "user upload (6 new characters, 2026-11-30)",
+  "note": "new character set"
+ },
+ {
+  "id": "ATK_UFO_TORI",
+  "name": "UFO Plunger Tori",
+  "type": "Attacker",
+  "role": "6-Way Shooter",
+  "file": "Assets/Characters/Attackers/atk_ufo_tori.png",
+  "w": 320,
+  "h": 314,
+  "direction": "Right",
+  "status": "assigned",
+  "source": "user upload (6 new characters, 2026-11-30)",
+  "note": "new character set"
+ },
+ {
+  "id": "ATK_SAILOR_KUMA",
+  "name": "Sailor Cannon Kuma",
+  "type": "Attacker",
+  "role": "Long Piercer",
+  "file": "Assets/Characters/Attackers/atk_sailor_kuma.png",
+  "w": 320,
+  "h": 312,
+  "direction": "Right",
+  "status": "assigned",
+  "source": "user upload (6 new characters, 2026-11-30)",
+  "note": "new character set"
+ },
+ {
+  "id": "ATK_BRUSH_CAT",
+  "name": "Brush Fan Cat",
+  "type": "Attacker",
+  "role": "5-Way Spread",
+  "file": "Assets/Characters/Attackers/atk_brush_cat.png",
+  "w": 320,
+  "h": 308,
+  "direction": "Right",
+  "status": "assigned",
+  "source": "user upload (6 new characters, 2026-11-30)",
+  "note": "new character set"
+ },
+ {
+  "id": "ATK_PEPPER_PANDA",
+  "name": "Pepper Bomb Panda",
+  "type": "Attacker",
+  "role": "Cross Bomber",
+  "file": "Assets/Characters/Attackers/atk_pepper_panda.png",
+  "w": 315,
+  "h": 320,
+  "direction": "Right",
+  "status": "assigned",
+  "source": "user upload (6 new characters, 2026-11-30)",
+  "note": "new character set"
  }
 ]

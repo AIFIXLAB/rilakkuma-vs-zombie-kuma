@@ -1,0 +1,146 @@
+// ===== Online connection: room codes between two devices =====
+// Transport 'peer' (default): WebRTC data channel between the two devices, set up through the free public PeerJS
+//   signalling server (0.peerjs.com) — no server of our own is needed, the site can stay static on Vercel.
+//   The room code (6 digits) is the host's peer id ("rkzk-123456"); the guest connects to it.
+// Transport 'local' (?net=local in the URL): BroadcastChannel between two tabs/windows of the same browser —
+//   used by the automated tests and handy for trying online play on one computer.
+// Messages are plain JSON objects { t: type, ... }. 'turn' messages go to RK.Lockstep, everything else to RK.Online.
+(function () {
+  const PREFIX = 'rkzk-';
+  const PEERJS_URLS = ['https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js', 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'];
+  let peerJsPromise = null;
+  function loadPeerJS() {
+    if (window.Peer) return Promise.resolve();
+    if (peerJsPromise) return peerJsPromise;
+    peerJsPromise = new Promise((resolve, reject) => {
+      let i = 0;
+      const next = () => {
+        if (i >= PEERJS_URLS.length) { peerJsPromise = null; return reject(new Error('โหลดระบบออนไลน์ไม่สำเร็จ — ตรวจสอบอินเทอร์เน็ต')); }
+        const s = document.createElement('script'); s.src = PEERJS_URLS[i++]; s.async = true;
+        s.onload = () => window.Peer ? resolve() : next(); s.onerror = next;
+        document.head.appendChild(s);
+      };
+      next();
+    });
+    return peerJsPromise;
+  }
+  const peerOpts = () => ({ debug: 1, config: { iceServers: (RK.Data.config.online || {}).iceServers || [{ urls: 'stun:stun.l.google.com:19302' }] } });
+  const genCode = () => String(Math.floor(100000 + Math.random() * 900000));
+  const ERR = {
+    'peer-unavailable': 'ไม่พบห้องนี้ — ตรวจรหัสอีกครั้ง หรือให้เจ้าของห้องเปิดห้องค้างไว้',
+    network: 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ — ตรวจสอบอินเทอร์เน็ต', 'server-error': 'เซิร์ฟเวอร์จับคู่ขัดข้อง ลองใหม่อีกครั้ง',
+    'socket-error': 'การเชื่อมต่อขัดข้อง ลองใหม่อีกครั้ง', 'socket-closed': 'การเชื่อมต่อถูกปิด', 'browser-incompatible': 'เบราว์เซอร์นี้ไม่รองรับการเล่นออนไลน์ (WebRTC)',
+    'webrtc': 'เชื่อมต่อตรงกับอีกเครื่องไม่ได้ (เครือข่ายอาจปิดกั้น) — ลองเปลี่ยน Wi-Fi/ใช้ 4G'
+  };
+
+  const Net = RK.Net = {
+    state: 'idle',            // idle | starting | hosting | joining | connected | closed
+    role: null, code: null, kind: null, peer: null, conn: null, bc: null, lastRx: 0, _hb: null, _tries: 0, forceLocal: false,
+    transport() { return this.forceLocal || /[?&]net=local/.test(location.search) ? 'local' : 'peer'; },
+    connected() { return this.state === 'connected'; },
+    // events go to RK.Online.onNet(ev, data): hosting / connected / closed / error
+    emit(ev, data) { if (RK.Online && RK.Online.onNet) RK.Online.onNet(ev, data); },
+    receive(m) {
+      if (!m || typeof m !== 'object') return;
+      this.lastRx = performance.now();
+      if (m.t === 'ping') return;
+      if (m.t === '__bye') return this._lost();
+      if (m.t === 'full') { this.close(); return this.emit('error', 'ห้องนี้มีผู้เล่นครบ 2 คนแล้ว'); }
+      if (m.t === 'turn') return RK.Lockstep.receive(m);
+      if (RK.Online && RK.Online.onMsg) RK.Online.onMsg(m);
+    },
+    send(m) {
+      try {
+        if (this.bc) this.bc.postMessage({ from: this.role, m });
+        else if (this.conn && this.conn.open) this.conn.send(m);
+      } catch (e) { console.warn('send failed', e); }
+    },
+    _heartbeat() {
+      clearInterval(this._hb); this.lastRx = performance.now();
+      this._hb = setInterval(() => {
+        if (this.state !== 'connected') return;
+        this.send({ t: 'ping' });
+        if (performance.now() - this.lastRx > 12000) { this._lost(); }
+      }, 2000);
+    },
+    _lost() { if (this.state === 'closed' || this.state === 'idle') return; this.state = 'closed'; clearInterval(this._hb); this.emit('closed'); },
+
+    // ---------------- host: create a room ----------------
+    async host() {
+      this.close(); this.role = 'host'; this.kind = this.transport(); this.state = 'starting'; this._tries = 0;
+      if (this.kind === 'local') return this._hostLocal(genCode());
+      try { await loadPeerJS(); } catch (e) { this.state = 'idle'; return this.emit('error', e.message); }
+      this._hostPeer(genCode());
+    },
+    _hostPeer(code) {
+      this.code = code;
+      const peer = this.peer = new window.Peer(PREFIX + code, peerOpts());
+      peer.on('open', () => { if (this.peer !== peer) return; this.state = 'hosting'; this.emit('hosting', code); });
+      peer.on('connection', c => {
+        if (this.conn && this.conn.open) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 400); }); return; }
+        this._bind(c);
+      });
+      peer.on('disconnected', () => { if (this.peer === peer && !peer.destroyed) try { peer.reconnect(); } catch (e) { } });   // lost the signalling server only
+      peer.on('error', e => {
+        if (this.peer !== peer) return;
+        if (e.type === 'unavailable-id' && this._tries++ < 5) { peer.destroy(); return this._hostPeer(genCode()); }
+        if (this.state === 'connected' && (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error')) return;   // data channel still fine
+        this.emit('error', ERR[e.type] || ('ผิดพลาด: ' + e.type));
+      });
+    },
+    _hostLocal(code) {
+      this.code = code; const bc = this.bc = new BroadcastChannel(PREFIX + code);
+      bc.onmessage = e => {
+        const d = e.data; if (!d || d.from === 'host') return;
+        if (d.m && d.m.t === '__hello') { if (this.state === 'connected') return; this.state = 'connected'; this.send({ t: '__welcome' }); this._heartbeat(); this.emit('connected'); return; }
+        if (d.m && d.m.t === '__bye') return this._lost();
+        this.receive(d.m);
+      };
+      this.state = 'hosting'; setTimeout(() => this.emit('hosting', code), 0);
+    },
+
+    // ---------------- guest: join with a code ----------------
+    async join(code) {
+      this.close(); this.role = 'guest'; this.kind = this.transport(); this.state = 'joining'; this.code = code;
+      const timeout = setTimeout(() => { if (this.state === 'joining') { this.close(); this.emit('error', ERR['peer-unavailable']); } }, this.kind === 'local' ? 4000 : 20000);
+      if (this.kind === 'local') {
+        const bc = this.bc = new BroadcastChannel(PREFIX + code);
+        bc.onmessage = e => {
+          const d = e.data; if (!d || d.from === 'guest') return;
+          if (d.m && d.m.t === '__welcome') { if (this.state !== 'joining') return; clearTimeout(timeout); this.state = 'connected'; this._heartbeat(); this.emit('connected'); return; }
+          if (d.m && d.m.t === '__bye') return this._lost();
+          this.receive(d.m);
+        };
+        this.send({ t: '__hello' });
+        return;
+      }
+      try { await loadPeerJS(); } catch (e) { clearTimeout(timeout); this.state = 'idle'; return this.emit('error', e.message); }
+      if (this.state !== 'joining') return;
+      const peer = this.peer = new window.Peer(peerOpts());
+      peer.on('open', () => { if (this.peer !== peer) return; this._bind(peer.connect(PREFIX + code, { reliable: true, serialization: 'json' }), timeout); });
+      peer.on('disconnected', () => { if (this.peer === peer && !peer.destroyed) try { peer.reconnect(); } catch (e) { } });
+      peer.on('error', e => {
+        if (this.peer !== peer) return;
+        if (this.state === 'connected' && (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error')) return;
+        clearTimeout(timeout); this.emit('error', ERR[e.type] || ('ผิดพลาด: ' + e.type));
+      });
+    },
+    _bind(c, timeout) {
+      this.conn = c;
+      c.on('open', () => { if (this.conn !== c) return; if (timeout) clearTimeout(timeout); this.state = 'connected'; this._heartbeat(); this.emit('connected'); });
+      c.on('data', d => { if (this.conn === c) this.receive(d); });
+      c.on('close', () => { if (this.conn === c) this._lost(); });
+      c.on('error', () => { if (this.conn === c) this._lost(); });
+    },
+
+    close() {
+      clearInterval(this._hb);
+      if (this.state === 'connected') this.send({ t: '__bye' });
+      try { if (this.conn) this.conn.close(); } catch (e) { }
+      try { if (this.peer) this.peer.destroy(); } catch (e) { }
+      try { if (this.bc) this.bc.close(); } catch (e) { }
+      this.conn = null; this.peer = null; this.bc = null; this.state = 'idle'; this.code = null;
+    }
+  };
+  window.addEventListener('pagehide', () => { if (Net.state === 'connected') Net.send({ t: '__bye' }); });
+})();

@@ -1,6 +1,7 @@
 // ===== Character Database (doc PART 6/7/8, 21.1) =====
 // Units: range in CELLS, attackSpeed = seconds between attacks, cooldown in seconds, cost in donuts.
-// attack.pattern: single | burst | piercing | splash | lob | melee | spray | knockback | chain | spread | beam | none
+// attack.pattern: single | burst | piercing (maxHits) | splash | lob (freezeArea) | melee | spray | knockback | chain | spread | beam | none
+//   multi-direction: tri (3-way) | fan5 (5-way fan) | hex (6-way incl. backwards) | bomb (4-direction cross blast)
 // support: { type: buffAS | buffATK | heal | shield | produce | sweep, ... } — periodic or aura effect
 // branches: 3 upgrade branches (doc "Upgrade Branch"); one is chosen at Star 3. mods use the vocabulary in
 //   js/systems/progression.js: atk, hp, def, as (attack interval ×), range (+cells), dr (+damage reduction),
@@ -91,6 +92,37 @@ RK.Data.characters = {
     attack: { pattern: 'piercing', projectile: 'DONUT_NORMAL', projectileSpeed: 6, damageType: 'normal' },
     skill: { name: 'Rain Dance', desc: 'ATK +5%/เลเวล' }, passive: 'ยิงทะลุ',
     branches: [{ name: 'Wide Umbrella', desc: 'HP ×1.6', mods: { hp: 1.6 } }, { name: 'Spin Umbrella', desc: 'ยิงเร็วขึ้น 25%', mods: { as: 0.75 } }, { name: 'Storm Umbrella', desc: 'ATK ×1.5', mods: { atk: 1.5 } }] },
+  // ---------- 6 new multi-direction attackers (user art, 2026-11-30) ----------
+  ATK_PILOT_KUMA: { id: 'ATK_PILOT_KUMA', name: 'Pilot Gatling Kuma', nameTH: 'คุมะนักบินปืนสามลำกล้อง', role: 'Attacker', rarity: 'Epic', asset: 'ATK_PILOT_KUMA',
+    description: 'ยิง 3 ทิศทางพร้อมกัน: ตรง + เฉียงขึ้น + เฉียงลง ครอบคลุม 3 แถว ระยะ 6 ช่อง', hp: 360, atk: 15, def: 1, attackSpeed: 1.4, range: 6, cost: 200, cooldown: 14, kind: '3-Way Shooter',
+    attack: { pattern: 'tri', slope: 0.6, projectile: 'DONUT_NORMAL', projectileSpeed: 8, projectileScale: 0.8, projectileTint: 'pink', damageType: 'normal' },
+    skill: { name: 'Triple Barrel', desc: 'ATK +5%/เลเวล' }, passive: 'ยิง 3 ทิศทาง',
+    branches: [{ name: 'Hot Barrels', desc: 'ยิงเร็วขึ้น 25%', mods: { as: 0.75 } }, { name: 'Long Barrels', desc: 'ระยะ +2', mods: { range: 2 } }, { name: 'Heavy Donuts', desc: 'ATK ×1.5', mods: { atk: 1.5 } }] },
+  ATK_SAILOR_KUMA: { id: 'ATK_SAILOR_KUMA', name: 'Sailor Cannon Kuma', nameTH: 'คุมะกะลาสีปืนใหญ่น้ำ', role: 'Attacker', rarity: 'Epic', asset: 'ATK_SAILOR_KUMA',
+    description: 'ปืนใหญ่น้ำยิงเส้นตรงยาวสุดสนาม ทะลุศัตรูได้ 3 ตัวแรก ดาเมจสูง', hp: 380, atk: 32, def: 2, attackSpeed: 2.2, range: 11, cost: 200, cooldown: 15, kind: 'Long Piercer',
+    attack: { pattern: 'piercing', maxHits: 3, projectile: 'DONUT_NORMAL', projectileSpeed: 11, projectileScale: 0.9, projectileTint: 'blue', damageType: 'normal', knock: 0.15 },
+    skill: { name: 'High Pressure', desc: 'ATK +5%/เลเวล' }, passive: 'ทะลุ 3 ตัว · ระยะทั้งสนาม',
+    branches: [{ name: 'Big Tank', desc: 'HP ×1.6', mods: { hp: 1.6 } }, { name: 'Pressure Valve', desc: 'ยิงเร็วขึ้น 25%', mods: { as: 0.75 } }, { name: 'Tidal Cannon', desc: 'ATK ×1.5', mods: { atk: 1.5 } }] },
+  ATK_UFO_TORI: { id: 'ATK_UFO_TORI', name: 'UFO Plunger Tori', nameTH: 'โทริยาน UFO ลูกยางดูด', role: 'Attacker', rarity: 'Legend', asset: 'ATK_UFO_TORI',
+    description: 'ยิง 6 ทิศทาง: หน้า/หลัง + เฉียงทั้ง 4 มุม จัดการซอมบี้ที่หลุดผ่านไปแล้วได้ ระยะ 4 ช่อง', hp: 440, atk: 13, def: 3, attackSpeed: 1.6, range: 4, cost: 225, cooldown: 16, kind: '6-Way Shooter',
+    attack: { pattern: 'hex', slope: 0.7, projectile: 'DONUT_NORMAL', projectileSpeed: 7, projectileScale: 0.75, projectileTint: 'red', damageType: 'normal' },
+    skill: { name: 'Orbit Spin', desc: 'ATK +5%/เลเวล' }, passive: 'ยิง 6 ทิศทาง',
+    branches: [{ name: 'Armored Saucer', desc: 'HP ×1.7 DEF +5', mods: { hp: 1.7, def: 5 } }, { name: 'Warp Drive', desc: 'ยิงเร็วขึ้น 25%', mods: { as: 0.75 } }, { name: 'Mega Plunger', desc: 'ATK ×1.5', mods: { atk: 1.5 } }] },
+  ATK_WHISK_KORI: { id: 'ATK_WHISK_KORI', name: 'Whisk Frost Kori', nameTH: 'โคริวิปครีมแช่แข็ง', role: 'Attacker', rarity: 'Epic', asset: 'ATK_WHISK_KORI',
+    description: 'โยนวิปครีมเย็นจัดโค้งสูงลงมา แตกกระจาย แช่แข็งทั้งกลุ่มในรัศมี 3×3 ช่อง 2 วินาที', hp: 320, atk: 18, def: 1, attackSpeed: 3.2, range: 7, cost: 225, cooldown: 18, kind: 'Freeze Lobber',
+    attack: { pattern: 'lob', freezeArea: { duration: 2.0 }, projectile: 'DONUT_NORMAL', projectileSpeed: 5, projectileScale: 1.1, projectileTint: 'ice', damageType: 'ice' },
+    skill: { name: 'Deep Freeze', desc: 'ATK +5%/เลเวล' }, passive: 'แช่แข็งกลุ่ม 3×3',
+    branches: [{ name: 'Fast Whisk', desc: 'ยิงเร็วขึ้น 25%', mods: { as: 0.75 } }, { name: 'Long Throw', desc: 'ระยะ +2', mods: { range: 2 } }, { name: 'Icy Cream', desc: 'ATK ×1.5', mods: { atk: 1.5 } }] },
+  ATK_BRUSH_CAT: { id: 'ATK_BRUSH_CAT', name: 'Brush Fan Cat', nameTH: 'แมวแปรงกระจายห้าแฉก', role: 'Attacker', rarity: 'Rare', asset: 'ATK_BRUSH_CAT',
+    description: 'ยิงกระสุนกระจายเป็นแฉก 5 ทาง ครอบคลุม 5 แถว เหมาะกับฝูงซอมบี้ ระยะ 5 ช่อง', hp: 300, atk: 9, def: 0, attackSpeed: 1.5, range: 5, cost: 175, cooldown: 14, kind: '5-Way Spread',
+    attack: { pattern: 'fan5', slope: 0.5, projectile: 'DONUT_NORMAL', projectileSpeed: 7.5, projectileScale: 0.65, projectileTint: 'cream', damageType: 'normal' },
+    skill: { name: 'Bristle Storm', desc: 'ATK +5%/เลเวล' }, passive: 'กระจาย 5 แฉก',
+    branches: [{ name: 'Quick Sweep', desc: 'ยิงเร็วขึ้น 25%', mods: { as: 0.75 } }, { name: 'Long Bristles', desc: 'ระยะ +2', mods: { range: 2 } }, { name: 'Steel Bristles', desc: 'ATK ×1.5', mods: { atk: 1.5 } }] },
+  ATK_PEPPER_PANDA: { id: 'ATK_PEPPER_PANDA', name: 'Pepper Bomb Panda', nameTH: 'แพนด้าเชฟระเบิดพริกไทย', role: 'Attacker', rarity: 'Legend', asset: 'ATK_PEPPER_PANDA',
+    description: 'ยิงกระปุกพริกไทยระเบิด โดนตัวหลักเต็ม + ระเบิด 4 ทิศ (ซ้าย/ขวา/แถวบน/แถวล่าง) 70%', hp: 420, atk: 34, def: 2, attackSpeed: 2.8, range: 7, cost: 250, cooldown: 18, kind: 'Cross Bomber',
+    attack: { pattern: 'bomb', cross: 0.7, projectile: 'DONUT_NORMAL', projectileSpeed: 6.5, projectileScale: 1.0, projectileTint: 'dark', damageType: 'heavy' },
+    skill: { name: 'Extra Spicy', desc: 'ATK +5%/เลเวล' }, passive: 'ระเบิด 4 ทิศ',
+    branches: [{ name: 'Big Pot', desc: 'HP ×1.6', mods: { hp: 1.6 } }, { name: 'Quick Grind', desc: 'ยิงเร็วขึ้น 25%', mods: { as: 0.75 } }, { name: 'Ghost Pepper', desc: 'ATK ×1.5', mods: { atk: 1.5 } }] },
   ATK_CHOCO_KUMA: { id: 'ATK_CHOCO_KUMA', name: 'Choco Kuma', nameTH: 'คุมะช็อกโก', role: 'Attacker', rarity: 'Epic', asset: 'ATK_CHOCO_KUMA',
     description: 'โดนัทช็อกโกเวทมนตร์ ไม่สน DEF และทำให้ช้าลง', hp: 300, atk: 15, def: 0, attackSpeed: 1.5, range: 9, cost: 175, cooldown: 14, kind: 'Magic Attacker',
     attack: { pattern: 'single', projectile: 'DONUT_NORMAL', projectileSpeed: 7, projectileTint: 'choco', damageType: 'magic', ignoreDef: true, status: { type: 'slow', strength: 0.3, duration: 2 } },

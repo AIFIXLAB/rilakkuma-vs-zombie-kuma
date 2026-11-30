@@ -116,12 +116,18 @@
       const X = 1120, Y = 290, Wd = 500, fmt = s => s.map(r => `${r[0]} ${r[1]}`).join(' · ');
       const actBtn = (label, ok, fn) => UI.btn(ctx, { x: X + 80, y: 790, w: 340, h: 90, label, color: 'green', forcePill: label !== 'อัปเกรด', disabled: ok !== true, why: ok }, fn);
       if (this.tab === 0) {
-        const nextRec = Object.assign({}, rec, { level: rec.level + 1 }), after = P.stats(id, nextRec), cost = P.levelCost(rec.level), ok = P.canLevel(id);
-        UI.text(ctx, `Level ${rec.level} → ${Math.min(rec.level + 1, P.maxLevel(rec.star))}  (สูงสุด ${P.maxLevel(rec.star)})`, X + Wd / 2, Y + 20, { size: 26, color: '#6B3F1C', outline: false });
-        this.statRows(st).forEach((r, i) => UI.text(ctx, `${r[0]}  ${r[1]}  →  ${this.statRows(after)[i][1]}`, X + Wd / 2, Y + 80 + i * 44, { size: 24, color: '#3E9A2B', outline: false }));
-        UI.text(ctx, 'วัสดุที่ต้องใช้', X + Wd / 2, Y + 280, { size: 20, color: '#9A6A3A', outline: false });
-        Object.keys(cost).filter(k => cost[k]).forEach((k, i) => { UI.item(ctx, k, cost[k], X + 60 + i * 130, Y + 300, 110); const have = k === 'gold' ? sd.cur.gold : sd.mats[k] || 0; UI.text(ctx, `มี ${RK.Eco.fmt(have)}`, X + 115 + i * 130, Y + 430, { size: 17, color: have >= cost[k] ? '#3E9A2B' : '#D33', outline: false }); });
-        actBtn('อัปเกรด', ok, () => this.confirm('Level Up', this.statRows(st), this.statRows(after), cost, () => P.doLevel(id)));
+        // choose how many levels to buy at once: +1 / +5 / +10 / MAX (as many as you can afford)
+        const cap = P.maxLevel(rec.star), afford = P.maxAffordableLevels(id), opts = [[1, '+1'], [5, '+5'], [10, '+10'], [-1, 'MAX']];
+        if (!this.lvN) this.lvN = 1;
+        const want = this.lvN === -1 ? Math.max(1, afford) : this.lvN, plan = P.levelPlan(id, want), n = Math.max(1, plan.steps);
+        const after = P.stats(id, Object.assign({}, rec, { level: Math.min(cap, rec.level + n) })), cost = plan.steps ? plan.cost : P.levelCost(rec.level), ok = P.canLevels(id, n);
+        UI.text(ctx, `Level ${rec.level} → ${Math.min(cap, rec.level + n)}  (สูงสุด ${cap})`, X + Wd / 2, Y + 20, { size: 26, color: '#6B3F1C', outline: false });
+        opts.forEach(([v, lab], i) => UI.btn(ctx, { x: X + 10 + i * 122, y: Y + 46, w: 112, h: 50, label: lab, color: this.lvN === v ? 'pink' : 'gray', forcePill: true, size: 20 }, () => { this.lvN = v; }));
+        UI.text(ctx, `ทอง/วัสดุตอนนี้พออัปได้อีก ${afford} เลเวล`, X + Wd / 2, Y + 116, { size: 17, color: afford ? '#3E9A2B' : '#D33', outline: false });
+        this.statRows(st).forEach((r, i) => UI.text(ctx, `${r[0]}  ${r[1]}  →  ${this.statRows(after)[i][1]}`, X + Wd / 2, Y + 152 + i * 36, { size: 22, color: '#3E9A2B', outline: false }));
+        UI.text(ctx, `วัสดุที่ต้องใช้ (${n} เลเวล)`, X + Wd / 2, Y + 298, { size: 20, color: '#9A6A3A', outline: false });
+        Object.keys(cost).filter(k => cost[k]).forEach((k, i) => { UI.item(ctx, k, cost[k], X + 60 + i * 130, Y + 318, 110); const have = k === 'gold' ? sd.cur.gold : sd.mats[k] || 0; UI.text(ctx, `มี ${RK.Eco.fmt(have)}`, X + 115 + i * 130, Y + 448, { size: 17, color: have >= cost[k] ? '#3E9A2B' : '#D33', outline: false }); });
+        actBtn(n > 1 ? `อัปเกรด +${n}` : 'อัปเกรด', ok, () => this.confirm(`Level Up ×${n} (Lv.${rec.level} → ${rec.level + n})`, this.statRows(st), this.statRows(after), cost, () => P.doLevels(id, n) > 0));
       } else if (this.tab === 1) {
         const ok = P.canStar(id), cost = rec.star < 6 ? P.starCost(rec.star) : {}, after = P.stats(id, Object.assign({}, rec, { star: Math.min(6, rec.star + 1) }));
         UI.text(ctx, `Star Evolution ★${rec.star} → ★${Math.min(6, rec.star + 1)}`, X + Wd / 2, Y + 20, { size: 26, color: '#6B3F1C', outline: false });

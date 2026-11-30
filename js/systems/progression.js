@@ -83,6 +83,19 @@
     has(cost) { const sd = RK.Save.data; for (const k in cost) { if (!cost[k]) continue; if (k === 'frag') continue; if (k === 'gold' || k === 'gems') { if (sd.cur[k] < cost[k]) return false; } else if ((sd.mats[k] || 0) < cost[k]) return false; } return true; },
     pay(cost) { const sd = RK.Save.data; for (const k in cost) { if (!cost[k] || k === 'frag') continue; if (k === 'gold' || k === 'gems') sd.cur[k] -= cost[k]; else sd.mats[k] -= cost[k]; } },
     canLevel(id) { const r = Prog.rec(id); if (r.level >= Prog.maxLevel(r.star)) return 'ถึงเลเวลสูงสุดของดาวนี้แล้ว — ต้อง Star Evolution'; return Prog.has(Prog.levelCost(r.level)) ? true : 'วัสดุ/ทองไม่พอ'; },
+    // multi-level upgrade: cost of going up n levels from the current one (capped at the star's max level)
+    levelPlan(id, n) {
+      const r = Prog.rec(id), cap = Prog.maxLevel(r.star), steps = Math.max(0, Math.min(n, cap - r.level)), cost = {};
+      for (let i = 0; i < steps; i++) { const c = Prog.levelCost(r.level + i); for (const k in c) cost[k] = (cost[k] || 0) + c[k]; }
+      return { steps, cost, to: r.level + steps };
+    },
+    maxAffordableLevels(id) {
+      const r = Prog.rec(id), cap = Prog.maxLevel(r.star); let n = 0;
+      while (r.level + n < cap && Prog.has(Prog.levelPlan(id, n + 1).cost)) n++;
+      return n;
+    },
+    canLevels(id, n) { const r = Prog.rec(id); if (r.level >= Prog.maxLevel(r.star)) return Prog.canLevel(id); return Prog.has(Prog.levelPlan(id, Math.max(1, n)).cost) ? true : 'วัสดุ/ทองไม่พอ'; },
+    doLevels(id, n) { if (Prog.canLevels(id, n) !== true) return 0; const steps = Prog.levelPlan(id, n).steps; let k = 0; for (let i = 0; i < steps; i++) if (Prog.doLevel(id)) k++; return k; },
     doLevel(id) { if (Prog.canLevel(id) !== true) return false; const r = Prog.rec(id); Prog.pay(Prog.levelCost(r.level)); r.level++; Prog.done('level'); return true; },
     canStar(id) {
       const r = Prog.rec(id); if (r.star >= Prog.MAX_STAR) return 'ดาวสูงสุดแล้ว';

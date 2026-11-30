@@ -1,4 +1,4 @@
-// ===== Battle modes hub (lobby "โหมดท้าทาย"): VS (17), CO-OP (18), Endless, Challenges, Online (placeholder) + Events (15.14) =====
+// ===== Battle modes hub (lobby "โหมดท้าทาย"): VS (17), CO-OP (18), Endless, Challenges, Online (room codes, js/scenes/online.js) + Events (15.14) =====
 (function () {
   const UI = RK.UI, A = RK.Assets, E = RK.Engine, D = RK.Data;
   const Scenes = RK.Scenes, R = Scenes.R;
@@ -50,10 +50,11 @@
         UI.btn(ctx, { x: 1080, y: 720, w: 300, h: 80, label: 'อันดับ', color: 'yellow', forcePill: true }, () => E.setScene(Scenes.ranking));
       } else {
         UI.panel(ctx, 240, 220, 1190, 640, {});
-        UI.text(ctx, 'Online Multiplayer', 835, 290, { size: 40, color: '#FF7FB0', outlineColor: '#6B3F1C' });
-        ['Matchmaking', 'Room', 'Invite Friend', 'Ready', 'Start', 'Disconnect / Reconnect', 'Result'].forEach((s, i) => UI.text(ctx, '• ' + s, 420, 360 + i * 44, { size: 24, align: 'left', color: '#9A6A3A', outline: false }));
-        UI.para(ctx, 'โครงสร้างหน้าจอออนไลน์วางไว้แล้ว แต่ยังไม่มีเซิร์ฟเวอร์ (Backend) จึงยังเล่นออนไลน์ไม่ได้ — ไม่ได้จำลองว่าออนไลน์ทำงาน (ตามเอกสารข้อ 17.7) · ตอนนี้เล่น VS / CO-OP 2 คนบนเครื่องเดียวกันได้', 820, 380, 560, { size: 22 });
-        UI.btn(ctx, { x: 635, y: 720, w: 400, h: 100, label: 'ยังไม่เปิดให้บริการ', color: 'gray', forcePill: true, disabled: true, size: 26 });
+        UI.text(ctx, 'ออนไลน์: เล่นกับเพื่อนคนละเครื่อง', 835, 290, { size: 40, color: '#FF7FB0', outlineColor: '#6B3F1C' });
+        ['สร้างห้อง → ได้รหัสห้อง 6 หลักแบบสุ่ม', 'เพื่อนใส่รหัส (หรือเปิดลิงก์ที่แชร์) จากเครื่องของตัวเอง', 'เล่นได้ทั้ง CO-OP (ช่วยกัน) และ VS (หมี ปะทะ ซอมบี้)', 'แต่ละคนใช้ทีม + เลเวลของตัวเอง · ต้องต่ออินเทอร์เน็ต'].forEach((s, i) =>
+          UI.text(ctx, '• ' + s, 380, 380 + i * 54, { size: 26, align: 'left', color: '#6B3F1C', outline: false }));
+        UI.btn(ctx, { x: 395, y: 700, w: 420, h: 110, label: 'สร้างห้อง', color: 'green', forcePill: true, size: 34 }, () => E.setScene(Scenes.online, { view: 'create' }));
+        UI.btn(ctx, { x: 855, y: 700, w: 420, h: 110, label: 'เข้าร่วมด้วยรหัส', color: 'blue', forcePill: true, size: 34 }, () => E.setScene(Scenes.online, { view: 'join' }));
       }
     }
   });
