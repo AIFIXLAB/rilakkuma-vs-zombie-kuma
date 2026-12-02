@@ -81,7 +81,10 @@ RK.Data.gachaBanners = [
     desc: 'ใช้ทอง · วัตถุดิบอัปเกรด อุปกรณ์ และเศษตัวละคร' },
   { id: 'NEW6', name: 'New Heroes Banner', nameTH: 'ตู้ตัวละครใหม่!', pool: 'characters', rateUp: ['ATK_PILOT_KUMA', 'ATK_SAILOR_KUMA', 'ATK_UFO_TORI', 'ATK_WHISK_KORI', 'ATK_BRUSH_CAT', 'ATK_PEPPER_PANDA'], rateUpShare: 0.7,
     cost1: 200, cost10: 1800, currency: 'gems', ticket: 'tickets', pity: 50, art: 'ATK_UFO_TORI',
-    desc: 'Rate-Up 6 ตัวใหม่ยิงหลายทิศ (70% ของระดับนั้น) · Pity 50 ได้ Legend (UFO Tori / Pepper Panda)' }
+    desc: 'Rate-Up 6 ตัวใหม่ยิงหลายทิศ (70% ของระดับนั้น) · Pity 50 ได้ Legend (UFO Tori / Pepper Panda)' },
+  { id: 'HEROES', name: 'Golden Heroes Banner', nameTH: 'ตู้ฮีโร่ทองคำ ★', pool: 'characters', rateUp: RK.Data.specialHeroes, rateUpShare: 0.75, feature: ['GOLD_DONUT_CANNON', 'GOLD_DONUT_KUMA', 'GOLD_PEPPER_PANDA'],
+    cost1: 220, cost10: 2000, currency: 'gems', ticket: 'tickets', pity: 50, art: 'GOLD_DONUT_KUMA',
+    desc: 'ฮีโร่สีพิเศษ 15 ตัว: ทองคำ (Legend) ยิงรัว/ยิงตูม/เขวี้ยงระเบิด · Epic/Rare ยิงหลายทิศ · Rate-Up 75% · Pity 50 ได้ Legend' }
 ];
 RK.Data.zombieRarity = id => { const e = RK.Data.enemies[id]; return e.isBoss ? 'Legend' : (e.role === 'Tank' || e.fly || e.summon || e.heal) ? 'Epic' : e.role === 'Ranged' || e.armorHp || e.shieldHp || e.jump ? 'Rare' : 'Common'; };
 

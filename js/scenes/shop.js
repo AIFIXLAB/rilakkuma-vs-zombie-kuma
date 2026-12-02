@@ -150,7 +150,7 @@
       UI.tabs(ctx, D.gachaBanners.map(x => x.nameTH), this.tab, 30, 112, 1610, 62, i => this.tab = i);
       UI.panel(ctx, 40, 200, 1000, 700, {});
       const bg = Scenes.blurBg('BG_SELECT_TOWN'); if (bg) { ctx.save(); UI.roundRect(ctx, 60, 220, 960, 520, 20); ctx.clip(); ctx.drawImage(bg, 60, 220, 960, 540); ctx.restore(); }
-      const art = b.pool === 'characters' ? (b.rateUp || ['ANI_DEER', 'HW_ZAPPER_KUMA', 'ATK_CHOCO_KUMA']).map(id => D.characters[id].asset) : b.pool === 'zombies' ? ['BOSS_GIANT_ZOMBIE_KUMA', 'ZOM_SAMURAI', 'ZOM_GHOST'] : b.pool === 'costumes' ? null : ['UI_ICON_MYSTERY_BOX', 'UI_ICON_CRYSTAL', 'UI_ICON_RAINBOW_SUGAR'];
+      const art = b.pool === 'characters' ? (b.feature || b.rateUp || ['ANI_DEER', 'HW_ZAPPER_KUMA', 'ATK_CHOCO_KUMA']).slice(0, 3).map(id => D.characters[id].asset) : b.pool === 'zombies' ? ['BOSS_GIANT_ZOMBIE_KUMA', 'ZOM_SAMURAI', 'ZOM_GHOST'] : b.pool === 'costumes' ? null : ['UI_ICON_MYSTERY_BOX', 'UI_ICON_CRYSTAL', 'UI_ICON_RAINBOW_SUGAR'];
       if (art) art.forEach((a, i) => A.fitImg(ctx, A.get(a), 120 + i * 290, 260 + (i === 1 ? -20 : 20), 260, 400, true));
       else ['CS_GOLD', 'CS_SAKURA', 'CS_SHADOW'].forEach((c, i) => A.fitImg(ctx, A.skin(['ATK_DONUT_KUMA', 'ATK_DONUT_KORI', 'ATK_KITCHEN_07'][i], c), 120 + i * 290, 280, 260, 380, true));
       UI.text(ctx, b.nameTH, 540, 700, { size: 42, color: '#FFE14D' });

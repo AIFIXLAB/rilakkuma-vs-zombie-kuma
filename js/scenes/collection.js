@@ -67,6 +67,13 @@
   // ---------------- Character detail + upgrade menu ----------------
   const UTABS = ['Level Up', 'Star', 'Skill', 'Upgrade Mode', 'Awakening', 'Equipment', 'Costume'];
   Scenes.detail = Scenes.make({
+    // one tap: as many levels / stars / skill levels as your gold, materials and fragments allow — shown before anything is spent
+    maxAll(id) {
+      const P = RK.Prog, plan = P.maxPlan(id), b = plan.before, a = plan.after;
+      if (!plan.steps) return UI.toast(P.canLevel(id) === true || P.canStar(id) === true ? 'ทอง/วัสดุไม่พอ' : 'อัปได้สูงสุดแล้ว (ต้องใช้เศษ/วัสดุเพิ่ม)');
+      const st0 = P.stats(id, b), st1 = P.stats(id, a);
+      this.confirm(`อัปเกรด MAX: Lv.${b.level}→${a.level}  ★${b.star}→${a.star}  Skill ${b.skill}→${a.skill}`, this.statRows(st0), this.statRows(st1), plan.cost, () => P.doMax(id) > 0);
+    },
     init(a) { this.id = a.id; this.tab = a.tab || 0; this.cpage = 0; },
     confirm(title, before, after, cost, fn) {
       UI.openModal({ title, w: 900, h: 520, draw(ctx, b) {
@@ -88,12 +95,14 @@
       const rec = own ? RK.Save.char(id) : RK.Save._freshChar();
       const st = P.stats(id, rec);
       if (rec.awakened) { ctx.fillStyle = `rgba(255,215,60,${0.3 + Math.sin(this.t * 3) * 0.1})`; ctx.beginPath(); ctx.ellipse(325, 340, 190, 210, 0, 0, Math.PI * 2); ctx.fill(); }
+      if (c.aura) { const g = ctx.createRadialGradient(325, 360, 20, 325, 360, 230); g.addColorStop(0, c.aura + 'CC'); g.addColorStop(1, c.aura + '00'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(325, 350, 220, 230, 0, 0, Math.PI * 2); ctx.fill(); }
       A.fitImg(ctx, own ? A.skin(c.isFactory ? 'FACTORY_LV1' : c.asset, rec.costume) : A.silhouette(c.isFactory ? 'FACTORY_LV1' : c.asset), 140, 150, 370, 380, true);
       UI.box(ctx, 130, 545, 390, 40, UI.RAR[c.rarity], null, 20); UI.text(ctx, `${c.rarity} · ${c.role}${c.kind ? ' · ' + c.kind : ''}`, 325, 565, { size: 20, maxW: 370 });
       UI.text(ctx, c.name, 325, 610, { size: 26, color: '#6B3F1C', outline: false, maxW: 400 });
       UI.text(ctx, own ? `Lv.${rec.level}/${P.maxLevel(rec.star)}  ${'★'.repeat(rec.star)}${'☆'.repeat(6 - rec.star)}` : 'ยังไม่ปลดล็อก', 325, 650, { size: 26, color: '#E0A000', outline: false });
       UI.para(ctx, c.description, 135, 690, 380, { size: 19 });
-      UI.text(ctx, `เศษตัวละคร: ${sd.characters.fragments[id] || 0}`, 325, 860, { size: 20, color: '#A54FE0', outline: false });
+      if (own && !c.isFactory) UI.btn(ctx, { x: 140, y: 792, w: 370, h: 66, label: '⚡ อัปเกรด MAX ทั้งหมด', color: 'pink', forcePill: true, size: 24 }, () => this.maxAll(id));
+      UI.text(ctx, `เศษตัวละคร: ${sd.characters.fragments[id] || 0}`, 325, 880, { size: 20, color: '#A54FE0', outline: false });
       // ---- middle: stats (doc 15.7) ----
       UI.panel(ctx, 570, 120, 500, 780, { });
       const rows = [['HP', st.hp], ['ATK', st.atk], ['DEF', st.def], ['ความเร็วโจมตี', st.attackSpeed ? st.attackSpeed.toFixed(2) + ' วิ' : '-'], ['ระยะ', st.range ? st.range.toFixed(1) + ' ช่อง' : '-'],

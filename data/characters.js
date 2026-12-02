@@ -60,9 +60,9 @@ RK.Data.characters = {
 
   // ======================= ATTACKERS — Donut Shooters =======================
   ATK_DONUT_KUMA: { id: 'ATK_DONUT_KUMA', name: 'Donut Kuma', nameTH: 'คุมะยิงโดนัท', role: 'Attacker', rarity: 'Common', asset: 'ATK_DONUT_KUMA',
-    description: 'ยิงโดนัททีละลูกตลอดแถว ตัวโจมตีพื้นฐาน', hp: 300, atk: 20, def: 0, attackSpeed: 1.4, range: 9, cost: 100, cooldown: 7,
-    attack: { pattern: 'single', projectile: 'DONUT_NORMAL', projectileSpeed: 7, damageType: 'normal' }, kind: 'Donut Shooter',
-    skill: { name: 'Sugar Rush', desc: 'ATK +5%/เลเวล' }, passive: '',
+    description: 'ยิงโดนัทตลอดแถว + เล็งซอมบี้ในแถวข้าง ๆ (ซ้าย/ขวา) ได้ด้วย — โจมตีได้ 3 ช่องด้านหน้า', hp: 300, atk: 20, def: 0, attackSpeed: 1.4, range: 9, cost: 100, cooldown: 7,
+    attack: { pattern: 'single', aim3: true, projectile: 'DONUT_NORMAL', projectileSpeed: 7, damageType: 'normal' }, kind: 'Donut Shooter',
+    skill: { name: 'Sugar Rush', desc: 'ATK +5%/เลเวล' }, passive: 'เล็ง 3 แถวหน้า',
     branches: [{ name: 'Double Donut', desc: 'ยิงทีละ 2 ลูก', mods: { shots: 1 } }, { name: 'Big Donut', desc: 'ATK ×1.6', mods: { atk: 1.6 } }, { name: 'Golden Donut', desc: 'คริติคอล +20%', mods: { crit: 0.2 } }] },
   ATK_DONUT_KORI: { id: 'ATK_DONUT_KORI', name: 'Donut Korilakkuma', nameTH: 'โคริขว้างโดนัทคู่', role: 'Attacker', rarity: 'Common', asset: 'ATK_DONUT_KORI',
     description: 'ยิงโดนัทเป็นชุด 2 ลูก (Burst)', hp: 280, atk: 14, def: 0, attackSpeed: 1.7, range: 9, cost: 125, cooldown: 8, kind: 'Donut Shooter',
@@ -194,9 +194,9 @@ RK.Data.characters = {
     skill: { name: 'Tangle', desc: 'เวลาหยุด +0.1/เลเวล' }, passive: 'Area Stun',
     branches: [{ name: 'Big Ball', desc: 'รัศมี +0.5', mods: { splash: 0.5 } }, { name: 'Fast Knit', desc: 'ขว้างเร็วขึ้น 30%', mods: { as: 0.7 } }, { name: 'Wool Wrap', desc: 'หยุดนาน +1 วิ', mods: { stunDur: 1 } }] },
   KT_SWATTER_PANDA: { id: 'KT_SWATTER_PANDA', name: 'Swatter Panda', nameTH: 'แพนด้าไม้ตียุง', role: 'Attacker', rarity: 'Rare', asset: 'ATK_KITCHEN_08',
-    description: 'ปราบซอมบี้บิน — ดาเมจ ×2.5 ใส่ศัตรูที่บินได้ ระยะ 6', hp: 320, atk: 20, def: 0, attackSpeed: 1.2, range: 6, cost: 150, cooldown: 12, kind: 'Projectile Shooter',
-    attack: { pattern: 'single', projectile: 'DONUT_NORMAL', projectileSpeed: 9, projectileTint: 'pink', projectileScale: 0.7, damageType: 'normal', antiAir: 2.5 },
-    skill: { name: 'Fly Swat', desc: 'ATK +5%/เลเวล' }, passive: 'Anti-Air ×2.5',
+    description: 'ปราบซอมบี้บิน ดาเมจ ×2.5 · ช็อตได้ 3 ช่องด้านหน้า: แถวตัวเอง + แถวซ้าย/ขวา ระยะ 6', hp: 320, atk: 20, def: 0, attackSpeed: 1.2, range: 6, cost: 150, cooldown: 12, kind: 'Projectile Shooter',
+    attack: { pattern: 'single', aim3: true, projectile: 'DONUT_NORMAL', projectileSpeed: 9, projectileTint: 'pink', projectileScale: 0.7, damageType: 'normal', antiAir: 2.5 },
+    skill: { name: 'Fly Swat', desc: 'ATK +5%/เลเวล' }, passive: 'Anti-Air ×2.5 · โจมตี 3 แถวหน้า',
     branches: [{ name: 'Sky Swat', desc: 'Anti-Air ×4', mods: { antiAir: 1.5 } }, { name: 'Quick Swat', desc: 'ยิงเร็วขึ้น 25%', mods: { as: 0.75 } }, { name: 'Bamboo Hat', desc: 'HP ×1.8', mods: { hp: 1.8 } }] },
 
   // ======================= Animal Housework Warriors =======================
@@ -237,3 +237,73 @@ RK.Data.vsZombies = {
   BOSS_GIANT_ZOMBIE_KUMA: { brain: 500, cd: 60, boss: true }
 };
 RK.Data.vsStartingZombies = ['ZOM_NORMAL', 'ZOM_NURSE', 'ZOM_CONE', 'ZOM_BUCKET', 'ZOM_HEAVY', 'RZ_ROCK', 'RZ_FARMER', 'BOSS_GIANT_ZOMBIE_KUMA'];
+
+// ===================== 15 special-colour heroes (v1.2) =====================
+// No new drawings: each hero is the user's existing art recoloured (gold / inferno / frost / shadow …) at load time
+// (RK.Assets.makeVariants) plus a glowing aura in battle. Swap `variant` for a real image id when new art arrives.
+(function () {
+  const C = RK.Data.characters;
+  const TONES = {   // [colour, amount, darken]
+    gold: ['#FFC21A', 0.86, 0], inferno: ['#FF3B1F', 0.62, 0.05], frost: ['#7FDBFF', 0.7, 0], shadow: ['#7A3FE0', 0.62, 0.18], toxic: ['#3FE07A', 0.6, 0.05],
+    thunder: ['#3FA9FF', 0.6, 0], rose: ['#FF4F9A', 0.55, 0], steel: ['#9FB3C8', 0.7, 0.08], azure: ['#2E6BFF', 0.58, 0], ember: ['#FF8A1F', 0.62, 0], mint: ['#22D3A0', 0.58, 0]
+  };
+  const AURA = { gold: '#FFD54A', inferno: '#FF5A2A', frost: '#8FE3FF', shadow: '#B07CFF', toxic: '#66F08F', thunder: '#5FBFFF', rose: '#FF8FC0', steel: '#C9D6E3', azure: '#6F9BFF', ember: '#FFB050', mint: '#5FF0C8' };
+  const br = (a, b, c) => [{ name: a[0], desc: a[1], mods: a[2] }, { name: b[0], desc: b[1], mods: b[2] }, { name: c[0], desc: c[1], mods: c[2] }];
+  const AS = ['Overclock', 'ยิงเร็วขึ้น 25%', { as: 0.75 }], HP = ['Iron Body', 'HP ×1.7 DEF +4', { hp: 1.7, def: 4 }], AT = ['Max Power', 'ATK ×1.5', { atk: 1.5 }], RG = ['Long Range', 'ระยะ +2', { range: 2 }];
+  function hero(id, base, tone, rarity, nameTH, name, kind, desc, stats, attack, branches, skillName) {
+    const b = C[base];
+    C[id] = Object.assign({ id, name, nameTH, role: 'Attacker', rarity, asset: id, kind, description: desc, def: 2, cooldown: rarity === 'Legend' ? 20 : rarity === 'Epic' ? 16 : 12,
+      variant: { base: b.asset, tint: TONES[tone][0], amount: TONES[tone][1], dark: TONES[tone][2] }, aura: AURA[tone], tone, special: true,
+      attack: Object.assign({ projectile: 'DONUT_NORMAL', projectileSpeed: 8, damageType: 'normal' }, attack),
+      skill: { name: skillName, desc: 'ATK +5%/เลเวล' }, passive: kind, branches }, stats);
+  }
+  // ---- ★ GOLD / Legend ----
+  hero('GOLD_DONUT_KUMA', 'ATK_DONUT_KUMA', 'gold', 'Legend', 'คุมะทองคำ ยิงรัว', 'Golden Gatling Kuma', 'ยิงรัว 5 นัด · เล็ง 3 แถว',
+    'ยิงรัวชุดละ 5 นัด เล็งได้ทั้งแถวตัวเองและแถวซ้าย/ขวา คริติคอล +10%', { hp: 520, atk: 21, attackSpeed: 1.15, range: 9, cost: 250, critBonus: 0.1 },
+    { pattern: 'burst', shots: 5, burstGap: 0.08, aim3: true, projectileTint: 'gold', projectileScale: 0.75, projectileSpeed: 10 }, br(AS, HP, AT), 'Golden Barrage');
+  hero('GOLD_DONUT_CANNON', 'ATK_DONUT_CANNON', 'gold', 'Legend', 'ปืนใหญ่ทองคำ ตูมสนั่น', 'Golden Boom Cannon', 'ยิงตูม · ระเบิด 4 ทิศ',
+    'กระสุนโดนัทยักษ์ระเบิดตูม! โดนตัวหลักเต็ม + ระเบิด 4 ทิศ 85% กระแทกถอยหลัง เล็งได้ 3 แถว', { hp: 600, atk: 95, attackSpeed: 3.2, range: 9, cost: 325 },
+    { pattern: 'bomb', cross: 0.85, knock: 0.45, aim3: true, projectileTint: 'gold', projectileScale: 1.5, projectileSpeed: 6, damageType: 'heavy' }, br(AS, RG, AT), 'Mega Boom');
+  hero('GOLD_PILOT_KUMA', 'ATK_PILOT_KUMA', 'gold', 'Legend', 'คุมะนักบินทองคำ พายุกระสุน', 'Golden Storm Pilot', 'ยิงรัวกระจาย 5 ทิศ · ทะลุ 2',
+    'ยิงกระจาย 5 แฉกรัว 3 ชุดติด กระสุนทะลุได้ 2 ตัว ครอบคลุม 5 แถว', { hp: 480, atk: 13, attackSpeed: 1.7, range: 7, cost: 300 },
+    { pattern: 'fan5', slope: 0.5, shots: 3, burstGap: 0.16, pierce: true, maxHits: 2, projectileTint: 'gold', projectileScale: 0.65 }, br(AS, RG, AT), 'Bullet Storm');
+  hero('GOLD_PEPPER_PANDA', 'ATK_PEPPER_PANDA', 'gold', 'Legend', 'แพนด้าทองคำ เขวี้ยงระเบิด', 'Golden Grenadier Panda', 'เขวี้ยงระเบิด 2 ลูก · ไฟลุก',
+    'เขวี้ยงระเบิดโค้งสูง 2 ลูกติด ระเบิดกว้าง 5×3 ช่อง + ไฟลุกไหม้ 3 วิ เล็งได้ 3 แถว', { hp: 560, atk: 62, attackSpeed: 3.0, range: 8, cost: 300 },
+    { pattern: 'lob', shots: 2, burstGap: 0.35, aim3: true, blastArea: { rows: 1, cells: 2.2, status: { type: 'burn', strength: 14, duration: 3 } }, projectileTint: 'gold', projectileScale: 1.2, projectileSpeed: 5, damageType: 'heavy' }, br(AS, RG, AT), 'Grenade Rain');
+  hero('GOLD_UFO_TORI', 'ATK_UFO_TORI', 'gold', 'Legend', 'โทริ UFO ทองคำ', 'Golden Saucer Tori', 'ยิง 6 ทิศ ×2 · ทะลุ 3',
+    'ยิง 6 ทิศทาง 2 ชุดติด กระสุนทะลุ 3 ตัว จัดการทั้งหน้าและหลัง', { hp: 700, atk: 18, attackSpeed: 1.6, range: 6, cost: 325 },
+    { pattern: 'hex', slope: 0.7, shots: 2, burstGap: 0.2, pierce: true, maxHits: 3, projectileTint: 'gold', projectileScale: 0.75 }, br(HP, AS, AT), 'Orbital Strike');
+  // ---- Epic ----
+  hero('INFERNO_GOGGLE_CAT', 'ATK_GOGGLE_CAT', 'inferno', 'Epic', 'แมวแว่นเพลิงนรก', 'Inferno Goggle Cat', 'ยิงรัวไฟ 4 นัด · เล็ง 3 แถว',
+    'ยิงรัวลูกไฟชุดละ 4 นัด ติดไฟลุกไหม้ เล็งแถวซ้าย/ขวาได้', { hp: 380, atk: 12, attackSpeed: 0.95, range: 7, cost: 200 },
+    { pattern: 'burst', shots: 4, burstGap: 0.08, aim3: true, status: { type: 'burn', strength: 5, duration: 3 }, projectileTint: 'fire', projectileScale: 0.7, projectileSpeed: 10 }, br(AS, RG, AT), 'Hellfire');
+  hero('FROST_SAILOR_KUMA', 'ATK_SAILOR_KUMA', 'frost', 'Epic', 'คุมะกะลาสีน้ำแข็ง', 'Frost Cannon Sailor', 'ทะลุ 3 แถว · ทำให้ช้า',
+    'ปืนใหญ่น้ำแข็งยิง 3 ทาง ทะลุ 3 ตัวต่อทาง ระยะทั้งสนาม ทำให้ช้า 50%', { hp: 420, atk: 24, attackSpeed: 2.4, range: 11, cost: 250 },
+    { pattern: 'tri', slope: 0.6, pierce: true, maxHits: 3, status: { type: 'slow', strength: 0.5, duration: 2 }, projectileTint: 'ice', projectileSpeed: 11, damageType: 'ice' }, br(AS, HP, AT), 'Glacier Shot');
+  hero('SHADOW_CHOCO_KUMA', 'ATK_CHOCO_KUMA', 'shadow', 'Epic', 'คุมะช็อกโกเงามืด', 'Shadow Sniper Kuma', 'ยิงแรง · คริ 25% · เจาะเกราะ',
+    'ยิงนัดเดียวแรงมาก เจาะเกราะ คริติคอล +25% กระแทกถอย เล็ง 3 แถว', { hp: 400, atk: 115, attackSpeed: 3.4, range: 9, cost: 225, critBonus: 0.25 },
+    { pattern: 'single', aim3: true, ignoreDef: true, knock: 0.5, projectileTint: 'purple', projectileScale: 1.1, projectileSpeed: 12, damageType: 'heavy' }, br(AS, RG, AT), 'Dark Snipe');
+  hero('TOXIC_LADLE_TORI', 'ATK_LADLE_TORI', 'toxic', 'Epic', 'โทริทัพพีพิษ', 'Toxic Grenade Tori', 'เขวี้ยงระเบิดพิษ 3×3',
+    'เขวี้ยงระเบิดพิษ ระเบิด 3×3 ช่อง + พิษ 4 วิ เล็งได้ 3 แถว', { hp: 380, atk: 28, attackSpeed: 2.6, range: 7, cost: 200 },
+    { pattern: 'lob', aim3: true, blastArea: { rows: 1, cells: 1.5, status: { type: 'poison', strength: 8, duration: 4 } }, projectileTint: 'green', projectileSpeed: 5, damageType: 'poison' }, br(AS, RG, AT), 'Toxic Bomb');
+  hero('THUNDER_BRUSH_CAT', 'ATK_BRUSH_CAT', 'thunder', 'Epic', 'แมวแปรงสายฟ้า', 'Thunder Brush Cat', 'กระจาย 5 ทิศ ×2 · ช็อต',
+    'ยิงกระจาย 5 แฉก 2 ชุดติด กระสุนไฟฟ้าทำให้ซอมบี้ชะงัก', { hp: 360, atk: 10, attackSpeed: 1.5, range: 6, cost: 225 },
+    { pattern: 'fan5', slope: 0.5, shots: 2, burstGap: 0.18, status: { type: 'stun', strength: 1, duration: 0.25 }, projectileTint: 'blue', projectileScale: 0.65, damageType: 'magic' }, br(AS, RG, AT), 'Thunder Sweep');
+  // ---- Rare ----
+  hero('ROSE_ROLLINGPIN_CHEF', 'ATK_ROLLINGPIN_CHEF', 'rose', 'Rare', 'เชฟไม้นวดกุหลาบ', 'Rose Smash Chef', 'ฟาด 3 แถวหน้า · กระแทก',
+    'ฟาดไม้นวดกวาด 3 ช่องด้านหน้า (แถวตัวเอง + ซ้าย/ขวา) กระแทกถอย ตัวอึด', { hp: 680, atk: 42, attackSpeed: 1.25, range: 1.4, cost: 150, def: 4 },
+    { pattern: 'melee', sweep3: true, knock: 0.3, damageType: 'heavy' }, br(HP, AS, AT), 'Rose Smash');
+  hero('STEEL_SWATTER_PANDA', 'KT_SWATTER_PANDA', 'steel', 'Rare', 'แพนด้าไม้ช็อตเหล็กกล้า', 'Steel Zapper Panda', 'ช็อตรัว 3 แถว · ตีตัวบินได้',
+    'ไม้ช็อตไฟฟ้าตีรัว ๆ กวาด 3 ช่องด้านหน้า ตีซอมบี้บินได้ ×2', { hp: 520, atk: 24, attackSpeed: 0.7, range: 1.6, cost: 150 },
+    { pattern: 'melee', sweep3: true, antiAir: 2, damageType: 'magic', status: { type: 'stun', strength: 1, duration: 0.15 } }, br(HP, AS, AT), 'Zap Zap');
+  hero('AZURE_DONUT_KORI', 'ATK_DONUT_KORI', 'azure', 'Rare', 'โคริโดนัทฟ้าคราม', 'Azure Triple Kori', 'ยิง 3 ทิศ ×2',
+    'ยิงโดนัท 3 ทิศทาง 2 ชุดติด ครอบคลุม 3 แถว', { hp: 340, atk: 10, attackSpeed: 1.4, range: 7, cost: 150 },
+    { pattern: 'tri', slope: 0.6, shots: 2, burstGap: 0.15, projectileTint: 'blue', projectileScale: 0.7 }, br(AS, RG, AT), 'Azure Spray');
+  hero('EMBER_PENGUIN_CHEF', 'ANI_PENGUIN_CHEF', 'ember', 'Rare', 'เพนกวินเชฟถ่านแดง', 'Ember Bomber Penguin', 'เขวี้ยงระเบิดไฟ 3×3',
+    'เขวี้ยงระเบิดถ่านแดง ระเบิด 3×3 ช่อง ติดไฟ 3 วิ', { hp: 360, atk: 22, attackSpeed: 2.8, range: 6, cost: 175 },
+    { pattern: 'lob', blastArea: { rows: 1, cells: 1.5, status: { type: 'burn', strength: 5, duration: 3 } }, projectileTint: 'fire', projectileSpeed: 5, damageType: 'heavy' }, br(AS, RG, AT), 'Ember Toss');
+  hero('MINT_HOSE_BEAR', 'HW_HOSE_BEAR', 'mint', 'Rare', 'หมีสายยางมิ้นต์', 'Mint Jet Bear', 'ยิงรัว 3 นัด ทะลุ 2 · เล็ง 3 แถว',
+    'ฉีดน้ำแรงดันสูงรัว 3 นัด ทะลุได้ 2 ตัว เล็งแถวซ้าย/ขวาได้', { hp: 360, atk: 12, attackSpeed: 1.25, range: 8, cost: 150 },
+    { pattern: 'burst', shots: 3, burstGap: 0.1, aim3: true, pierce: true, maxHits: 2, projectileTint: 'green', projectileScale: 0.7, projectileSpeed: 10 }, br(AS, RG, AT), 'Jet Stream');
+  RK.Data.specialHeroes = Object.keys(C).filter(id => C[id].special);
+})();

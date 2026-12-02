@@ -131,4 +131,12 @@
         { type: 'material', id: 'rainbow', qty: 1, price: 350, cur: 'eventDonut', limit: 3 }, { type: 'currency', id: 'gold', qty: 5000, price: 120, cur: 'eventDonut', limit: 10 }];
     }
   };
+
+  // ===== Farming stages: unlock chain + daily limits (Gem Vault 3 rewarded clears per day) =====
+  RK.Farm = {
+    state() { const sd = RK.Save.data, dk = dayKey(); if (!sd.farm || sd.farm.day !== dk) sd.farm = { day: dk, plays: {} }; return sd.farm; },
+    left(fid) { const F = RK.Data.farms.find(f => f.id === fid); if (!F || !F.daily) return Infinity; return Math.max(0, F.daily - (this.state().plays[fid] || 0)); },
+    unlocked(st) { return st.tier === 1 || !!(RK.Save.data.stages[`FM-${st.farm}-${st.tier - 1}`] || {}).cleared; },
+    recordClear(st) { const s = this.state(); s.plays[st.farm] = (s.plays[st.farm] || 0) + 1; RK.Ev.emit('farmClear', 1); }
+  };
 })();

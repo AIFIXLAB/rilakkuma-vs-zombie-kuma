@@ -233,6 +233,15 @@
         if (e.anim.spawn > 0) { const k = 1 - e.anim.spawn / 0.35; sx *= 0.6 + 0.4 * k; sy *= 0.6 + 0.4 * k + Math.sin(k * Math.PI) * 0.15; }
         if (e.isFactory && e.ejectAnim > 0) sy *= 1 + Math.sin(e.ejectAnim / 0.6 * Math.PI) * 0.08;
         if (e.status.stun || e.status.freeze) rot = Math.sin(b.t * 20) * 0.05;
+        if (e.data.aura && !e.isFactory) {   // special heroes: pulsing coloured aura + orbiting sparkles (gold = Legend)
+          const pu = 0.5 + Math.sin(b.t * 3 + e.anim.idlePhase) * 0.5, g = ctx.createRadialGradient(0, -h * 0.4, 4, 0, -h * 0.4, w * 0.62);
+          g.addColorStop(0, e.data.aura + 'AA'); g.addColorStop(0.6, e.data.aura + '44'); g.addColorStop(1, e.data.aura + '00');
+          ctx.fillStyle = g; ctx.globalAlpha = 0.65 + pu * 0.35; ctx.beginPath(); ctx.ellipse(0, -h * 0.42, w * 0.62, h * 0.62, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+          const n = e.data.rarity === 'Legend' ? 4 : 2;
+          for (let i = 0; i < n; i++) { const t = b.t * 1.6 + i * Math.PI * 2 / n + e.anim.idlePhase; ctx.fillStyle = i % 2 ? '#FFFFFF' : e.data.aura;
+            const sx2 = Math.cos(t) * w * 0.5, sy2 = -h * 0.45 + Math.sin(t) * h * 0.35, r = 4 + Math.sin(b.t * 6 + i) * 2;
+            ctx.beginPath(); for (let k = 0; k < 8; k++) { const ang = k * Math.PI / 4, rr = k % 2 ? r * 0.4 : r * 1.4; ctx.lineTo(sx2 + Math.cos(ang) * rr, sy2 + Math.sin(ang) * rr); } ctx.closePath(); ctx.fill(); }
+        }
         if (e.data.awakened) { ctx.fillStyle = `rgba(255,215,60,${0.35 + Math.sin(b.t * 4) * 0.15})`; ctx.beginPath(); ctx.ellipse(0, -h * 0.45, w * 0.55, h * 0.55, 0, 0, Math.PI * 2); ctx.fill(); }
         if (e.shieldHp > 0) { ctx.strokeStyle = 'rgba(120,200,255,0.8)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(0, -h * 0.45, w * 0.55, h * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); }
         if (e.facing < 0) sx = -sx;

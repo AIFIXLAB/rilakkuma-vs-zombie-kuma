@@ -77,4 +77,30 @@
     },
     fmt(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'K' : String(Math.floor(n)); }
   };
+
+  // ===== Stage rewards: ONE function used both when you win and on the screen before you start (so the preview never lies) =====
+  RK.Rewards = {
+    forStage(st, o) {
+      const rw = st.reward || {}, g = {};
+      if (st.mode === 'farm') {   // farming stages: the full reward every single clear
+        for (const k in rw) if (typeof rw[k] === 'number' && rw[k] > 0) g[k] = rw[k];
+        if (o.first && st.firstBonus) for (const k in st.firstBonus) g[k] = (g[k] || 0) + st.firstBonus[k];
+        return g;
+      }
+      if (rw.gold) g.gold = Math.round(o.first ? rw.gold : rw.gold * 0.3);
+      if (rw.exp) g.exp = o.first ? rw.exp : Math.round(rw.exp * 0.5);
+      if (o.first && rw.gems) g.gems = rw.gems;
+      if (rw.fragments) g.fragments = o.first ? rw.fragments : Math.ceil(rw.fragments / 2);
+      if (rw.materials) Object.assign(g, rw.materials);
+      if (o.first && rw.unlock) g.unlock = rw.unlock;
+      if (st.mode === 'event' && o.eventActive && rw.eventDonut) g.eventDonut = rw.eventDonut;
+      return g;
+    },
+    preview(st) {
+      const sd = RK.Save.data, rec = sd.stages[st.id], cleared = !!(rec && rec.cleared), ev = st.mode === 'event' && RK.EventsSys.isActive(st.event);
+      return { cleared, first: RK.Rewards.forStage(st, { first: true, eventActive: ev }), repeat: RK.Rewards.forStage(st, { first: false, eventActive: ev }),
+        star3: rec && rec.stars.every(Boolean) ? 0 : (st.stars && st.stars.length === 3 ? 30 : 0), stars: rec ? rec.stars : [false, false, false],
+        killGold: st.mode !== 'vs' && st.mode !== 'endless', goldMult: st.goldMult || 1 };
+    }
+  };
 })();

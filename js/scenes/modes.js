@@ -7,7 +7,7 @@
     init(a) { this.tab = a.tab || 0; },
     draw(ctx) {
       Scenes.frame(ctx, { title: 'โหมดการเล่น' });
-      UI.tabs(ctx, ['VS Mode', 'CO-OP', 'ด่านท้าทาย', 'โหมดไม่รู้จบ', 'ออนไลน์'], this.tab, 220, 112, 1300, 62, i => { this.tab = i; this.page = 0; });
+      UI.tabs(ctx, ['VS Mode', 'CO-OP', 'ด่านท้าทาย', 'โหมดไม่รู้จบ', 'ออนไลน์', 'ล่ารางวัล 💰'], this.tab, 160, 112, 1420, 62, i => { if (i === 5) return E.setScene(Scenes.farm, {}); this.tab = i; this.page = 0; });
       const sd = RK.Save.data;
       if (this.tab === 0) {
         UI.panel(ctx, 40, 200, 1600, 700, {});
@@ -150,6 +150,42 @@
           UI.area(r, () => Scenes.zombieInfo(id));
         });
       }
+    }
+  });
+
+  // ===== ด่านล่ารางวัล (farming): 4 farms × 5 tiers, full rewards every clear — gold / materials / EXP+fragments / gems =====
+  Scenes.farm = Scenes.make({
+    init(a) { this.farm = a.farm || this.farm || 'GOLD'; },
+    draw(ctx) {
+      const sd = RK.Save.data, F = D.farms.find(f => f.id === this.farm), pw = RK.Prog.teamPower(RK.Save.deck);
+      Scenes.frame(ctx, { title: 'ด่านล่ารางวัล', cur: ['gold', 'gems', 'tickets'], back: () => E.setScene(Scenes.modes, { tab: 0 }) });
+      UI.text(ctx, 'เล่นซ้ำได้ไม่จำกัด ได้รางวัลเต็มทุกครั้ง — เก็บทอง/ของไปอัปเกรดตัวละคร', 836, 104, { size: 22, color: '#fff' });
+      D.farms.forEach((f, i) => {
+        const r = R(40 + i * 402, 128, 388, 160), on = f.id === this.farm;
+        UI.box(ctx, r.x, r.y, r.w, r.h, on ? '#FFF4CC' : '#FFF9EE', on ? f.color : '#D9B98C', 22);
+        if (on) { ctx.save(); ctx.strokeStyle = f.color; ctx.lineWidth = 6; UI.roundRect(ctx, r.x, r.y, r.w, r.h, 22); ctx.stroke(); ctx.restore(); }
+        const inf = RK.Eco.info(f.icon); A.fitImg(ctx, A.tinted(inf.icon, inf.tint), r.x + 16, r.y + 20, 110, 110);
+        UI.text(ctx, f.nameTH, r.x + 255, r.y + 48, { size: 28, color: '#6B3F1C', outline: false, maxW: 240 });
+        UI.para(ctx, f.desc, r.x + 138, r.y + 78, 236, { size: 16, color: '#9A6A3A' });
+        UI.area(r, () => { this.farm = f.id; });
+      });
+      const left = RK.Farm.left(F.id);
+      if (F.daily) UI.text(ctx, `วันนี้ได้รางวัลอีก ${left}/${F.daily} ครั้ง (รีเซ็ตเที่ยงคืน)`, 1630, 314, { size: 20, align: 'right', color: left ? '#fff' : '#FF9B9B' });
+      UI.text(ctx, `พลังทีมของคุณ ${pw}`, 40, 314, { size: 20, align: 'left', color: '#fff' });
+      F.stages.forEach((id, t) => {
+        const st = D.stages[id], rec = sd.stages[id], open = RK.Farm.unlocked(st), y = 336 + t * 118, P = RK.Rewards.preview(st);
+        UI.box(ctx, 40, y, 1592, 108, open ? '#FFF9EE' : '#E9E2D8', open ? F.color : '#BFB3A3', 20);
+        UI.text(ctx, `ระดับ ${t + 1}`, 120, y + 32, { size: 26, color: open ? '#6B3F1C' : '#9A8F80', outline: false });
+        UI.text(ctx, st.name.split(' · ')[1], 120, y + 66, { size: 22, color: open ? F.color : '#9A8F80', outlineColor: '#6B3F1C' });
+        UI.text(ctx, `แนะนำ ${st.recommendedPower}`, 120, y + 94, { size: 15, color: pw >= st.recommendedPower ? '#3E9A2B' : '#D33', outline: false });
+        for (let s = 0; s < 3; s++) A.drawFit(ctx, rec && rec.stars[s] ? 'UI_ICON_STAR' : 'UI_ICON_STAR_BRONZE', 216 + s * 34, y + 36, 32, 32);
+        const g = P.repeat; let ix = 340;
+        Object.keys(g).filter(k => g[k] > 0).forEach(k => { ctx.save(); if (!open) ctx.globalAlpha = 0.5; UI.item(ctx, k, g[k], ix, y + 12, 84); ctx.restore(); ix += 92; });
+        if (!P.cleared && st.firstBonus) { UI.text(ctx, 'ครั้งแรก', ix + 50, y + 30, { size: 16, color: '#FF5E9A', outline: false }); UI.item(ctx, 'gems', st.firstBonus.gems, ix + 8, y + 40, 64); }
+        if (F.goldMult > 1) UI.text(ctx, `+ทองจากซอมบี้ ×${F.goldMult}`, 1240, y + 54, { size: 18, color: '#B07A10', outline: false });
+        UI.btn(ctx, { x: 1380, y: y + 18, w: 230, h: 72, label: open ? (rec && rec.cleared ? 'เล่นอีก' : 'เล่น') : '🔒 ผ่านระดับก่อน', color: open ? 'green' : 'gray', forcePill: true, size: open ? 28 : 18, disabled: !open, why: 'ผ่านระดับก่อนหน้าก่อน' },
+          () => Scenes.prebattle(id, { back: () => E.setScene(Scenes.farm, { farm: F.id }) }));
+      });
     }
   });
 })();

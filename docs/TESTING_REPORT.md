@@ -1,4 +1,4 @@
-# Testing Report — Version 1.1
+# Testing Report — Version 1.2
 
 ทดสอบอัตโนมัติใน Chrome (headless) ขนาดจอ iPad แนวนอน + touch · การแตะส่งผ่าน `RK.Engine.tap` ตัวเดียวกับนิ้วจริง · สคริปต์ `tests/full_test.py`
 
@@ -77,6 +77,49 @@
 | Settings | รีเซ็ตต้องยืนยัน 2 ครั้ง (ยกเลิกขั้น 2 ไม่ลบ) | ✅ |  |
 | Perf | ซอมบี้ 100+ ตัว + กระสุนจำนวนมาก ไม่เกินเฟรม 16.7ms (CPU เดสก์ท็อป) | ✅ | {"sim":0.17,"render":7.47,"z":109,"p":12} |
 | Errors | ไม่มี JavaScript error ตลอดการทดสอบ | ✅ |  |
+
+## ชุดทดสอบ v1.2
+
+### ท่าโจมตีใหม่ — `tests/heroes_test.py`
+วางตัวละคร วางซอมบี้นิ่งตามตำแหน่ง แล้วดูว่าใครโดน/ไม่โดน (ตัวเลข = ดาเมจที่แต่ละตัวโดน)
+
+| ผล | รายละเอียด |
+|---|---|
+| ✅ | ฮีโร่ใหม่ 15 ตัว มีภาพครบ 15 |
+| ✅ | ATK_DONUT_KUMA hit [True] miss [False, False] dmg [30, 0, 0] status ['', '', ''] |
+| ✅ | KT_SWATTER_PANDA hit [True] miss [False, False] dmg [30, 0, 0] status ['', '', ''] |
+| ✅ | GOLD_DONUT_KUMA hit [True] miss [False, False] dmg [80, 0, 0] status ['', '', ''] |
+| ✅ | GOLD_DONUT_CANNON hit [True, True, True, True] miss [False, False] dmg [138, 76, 76, 76, 0, 0] status ['', '', '', '', '', ''] |
+| ✅ | GOLD_PEPPER_PANDA hit [True, True, True, True, True] miss [False, False] dmg [142, 173, 142, 142, 142, 0, 0] status ['burn', 'burn', 'burn', 'burn', 'burn', '', ''] |
+| ✅ | TOXIC_LADLE_TORI hit [True, True, True] miss [False, False, False] dmg [53, 39, 39, 0, 0, 0] status ['poison', 'poison', 'poison', '', '', ''] |
+| ✅ | ROSE_ROLLINGPIN_CHEF hit [True, True, True] miss [False, False, False] dmg [58, 37, 37, 0, 0, 0] status ['', '', '', '', '', ''] |
+| ✅ | STEEL_SWATTER_PANDA hit [True, True] miss [False, False] dmg [38, 38, 0, 0] status ['', '', '', ''] |
+| ✅ | FROST_SAILOR_KUMA hit [True, True, True, True, True] miss [False, False] dmg [19, 19, 19, 19, 19, 0, 0] status ['', '', '', '', '', '', ''] |
+| ✅ | GOLD_UFO_TORI hit [True, True, True, True] miss [False, False] dmg [35, 26, 26, 26, 0, 0] status ['', '', '', '', '', ''] |
+| ✅ | ยิงรัว: 1 ชุด = 5 นัด |
+
+### รางวัล / ด่านล่ารางวัล / อัปเกรด MAX — `tests/v12_test.py`
+
+| ผล | รายการ |
+|---|---|
+| ✅ | รางวัลที่โชว์ก่อนเล่น = รางวัลที่ได้จริง (ครั้งแรก) — โชว์ {'gold': 251, 'exp': 34, 'gems': 20, 'fragments': 3, 'cookie': 3, 'honey': 0, 'crystal': 0, 'unlock': []} · ได้ {'gold': 251, 'exp': 34, 'gems': 50, 'FRAG_GOLD_D |
+| ✅ | รางวัลที่โชว์ก่อนเล่น = รางวัลที่ได้จริง (เล่นซ้ำ) — โชว์ {'gold': 75, 'exp': 17, 'fragments': 2, 'cookie': 3, 'honey': 0, 'crystal': 0} · ได้ {'gold': 75, 'exp': 17, 'FRAG_ANI_FOX': 2, 'cookie': 3} |
+| ✅ | ด่านล่ารางวัล 4 แบบ × 5 ระดับ = 20 ด่าน — 20 |
+| ✅ | ระดับ 2 ล็อกจนกว่าผ่านระดับ 1 —  |
+| ✅ | เหมืองทอง: ได้ทองเต็มทุกครั้ง (ครั้งแรก + เล่นซ้ำ) — [900, 900] |
+| ✅ | ผ่านระดับ 1 → ปลดล็อกระดับ 2 —  |
+| ✅ | เหมืองทอง: ซอมบี้ทิ้งทอง ×3 — [6, 2] |
+| ✅ | โรงงานวัตถุดิบ: ได้คุกกี้ตามที่โชว์ — 15 |
+| ✅ | ลานฝึก: ได้เศษตัวละคร —  |
+| ✅ | ห้องนิรภัยเพชร: ครบ 3 ครั้ง/วัน → ปุ่มเริ่มปิด — เหลือ 0 |
+| ✅ | วันใหม่ → เล่นห้องเพชรได้อีก 3 ครั้ง —  |
+| ✅ | ปุ่ม "ด่านล่ารางวัล" บนเมนูหลัก —  |
+| ✅ | แท็บ "ล่ารางวัล" ในโหมดการเล่น —  |
+| ✅ | MAX: ดูแผนก่อน ไม่หักอะไรเลย — แผน Lv1→30 ★1→4 Skill 1→5 ใช้ {'gold': 49805, 'fragments': 70, 'cookie': 193, 'honey': 45, 'recipe': 20, 'crystal': 7} |
+| ✅ | กด "อัปเกรด MAX ทั้งหมด" ครั้งเดียว → เลเวล+ดาว+สกิล ตามแผนเป๊ะ — Lv30 ★4 Skill 5 ใช้ทอง 49805 |
+| ✅ | ไม่มี JS error — [] |
+
+ชุดเดิมทั้งหมด (full 68, new6, qty, online 23) รันซ้ำหลังแก้ v1.2 — ผ่านครบ
 
 ## ชุดทดสอบใหม่ (v1.1)
 

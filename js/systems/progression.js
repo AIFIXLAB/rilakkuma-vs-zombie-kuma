@@ -23,7 +23,7 @@
       const mul = lvM * stM * awM;
       c.hp = Math.round(base.hp * mul); c.atk = Math.round(base.atk * mul * (1 + 0.05 * (rec.skill - 1))); c.def = (base.def || 0) + Math.floor((rec.level - 1) / 5);
       if (base.armorHp) c.armorHp = Math.round(base.armorHp * mul);
-      c.crit = 0; c.reflect = base.reflect || 0; c.regen = 0; c.antiAir = (base.attack && base.attack.antiAir) || 0;
+      c.crit = base.critBonus || 0; c.reflect = base.reflect || 0; c.regen = 0; c.antiAir = (base.attack && base.attack.antiAir) || 0;
       c.skillLv = rec.skill;
       // skill level effects
       const sk = rec.skill - 1;
@@ -117,6 +117,31 @@
       RK.Save.save('equip'); return true;
     },
     setCostume(id, cs) { if (!RK.Save.data.costumes[cs]) return false; Prog.rec(id).costume = cs; RK.Save.save('costume'); return true; },
+    // ===== one-tap MAX: level up as far as gold/materials allow, evolve stars when fragments allow, then raise the skill =====
+    // (upgrade branch and awakening are choices/big steps, so they stay manual)
+    _maxRun(id) {
+      let steps = 0;
+      for (let guard = 0; guard < 400; guard++) {
+        if (Prog.canLevel(id) === true) { const n = Math.max(1, Prog.maxAffordableLevels(id)); if (!Prog.doLevels(id, n)) break; steps += n; continue; }
+        if (Prog.canStar(id) === true) { if (!Prog.doStar(id)) break; steps++; continue; }
+        break;
+      }
+      for (let guard = 0; guard < 10 && Prog.canSkill(id) === true; guard++) { if (!Prog.doSkill(id)) break; steps++; }
+      return steps;
+    },
+    // dry run on a copy of the save → what MAX would do and cost, without spending anything
+    maxPlan(id) {
+      const sd = RK.Save.data, snap = JSON.stringify(sd), ev = RK.Ev.emit, sv = RK.Save.save, au = RK.Audio.play, mute = RK.UI.mute;
+      const wallet = () => Object.assign({ gold: sd.cur.gold, fragments: sd.characters.fragments[id] || 0 }, sd.mats);
+      const before = Object.assign({}, Prog.rec(id)), w0 = wallet();
+      RK.Ev.emit = () => { }; RK.Save.save = () => { }; RK.Audio.play = () => { }; RK.UI.mute = true;
+      let steps = 0, after, w1;
+      try { steps = Prog._maxRun(id); after = Object.assign({}, Prog.rec(id)); w1 = wallet(); }
+      finally { const back = JSON.parse(snap); for (const k of Object.keys(sd)) delete sd[k]; Object.assign(sd, back); RK.Ev.emit = ev; RK.Save.save = sv; RK.Audio.play = au; RK.UI.mute = mute; }
+      const cost = {}; for (const k in w0) if (w0[k] - (w1[k] || 0) > 0) cost[k] = w0[k] - (w1[k] || 0);
+      return { steps, before, after, cost };
+    },
+    doMax(id) { const n = Prog._maxRun(id); if (n) RK.Save.save('upgrade-max'); return n; },
     done(kind) { RK.Ev.emit('upgrade', 1); RK.Audio.play('upgrade'); RK.Save.save('upgrade-' + kind); }
   };
 })();

@@ -18,6 +18,7 @@
     E.setScene(Loading);
     const boot = Array.from(new Set(RK.Assets.allSprites().concat(RK.Assets.BOOT_SCREENS)));
     RK.Assets.load(boot, p => Loading.p = p).then(() => {
+      RK.Assets.makeVariants();
       if (RK.Assets.failed.length) RK.UI.toast('โหลดภาพไม่สำเร็จ ' + RK.Assets.failed.length + ' ไฟล์', 4);
       E.setScene(RK.Scenes.title);
       // remaining boards / screens stream in while the player is on the title screen

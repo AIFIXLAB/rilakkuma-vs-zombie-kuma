@@ -327,7 +327,7 @@
       if (e.dying || e.dead) return;                  // prevents double death (doc 11.5)
       e.dying = 0.55; e.hp = 0;
       if (e.side === 'zombie') {
-        this.stats.killed++; this.stats.gold += (e.data.reward && e.data.reward.gold) || 0;
+        this.stats.killed++; this.stats.gold += ((e.data.reward && e.data.reward.gold) || 0) * (this.stage.goldMult || 1);
         this.skill.gauge = Math.min(3, this.skill.gauge + (e.isBoss ? 1 : 0.04));
         RK.Ev.emit('kill', 1);
         if (e.isBoss) { RK.Ev.emit('killBoss', 1); this.stats.bosses++; }
@@ -482,8 +482,19 @@
       for (let dr = -1; dr <= 1; dr++) if (row + dr >= 0 && row + dr < this.grid.rows) for (const dx of [-1, 0, 1]) this.fx('freeze', { row: row + dr, x: x + dx, side: 'zombie' });
       return hits.length;
     },
+    // thrown grenade: explodes in a 3x3 (or 5x3 when wide) block, optional burn/poison/stun on everything hit
+    grenade(p) {
+      const f = p.blastArea, row = p.row, x = p.x, rr = f.rows == null ? 1 : f.rows, rx = f.cells || 1.5;
+      const hits = this.zombies.filter(o => !o.dying && !o.burrowed && Math.abs(o.row - row) <= rr && Math.abs(o.x - x) <= rx);
+      hits.forEach(o => { RK.Combat.applyDamage(this, o, p.damage, { type: 'heavy', canCrit: true, crit: p.crit, projectile: true, source: p.source, status: f.status });
+        if (f.stun) RK.Combat.addStatus(o, { type: 'stun', strength: 1, duration: f.stun }); if (f.knock) this.knock(o, f.knock * Math.sign(o.x - x || 1)); });
+      for (let dr = -rr; dr <= rr; dr++) if (row + dr >= 0 && row + dr < this.grid.rows) for (const dx of rx > 1.6 ? [-2, 0, 2] : [-1, 0, 1]) this.fx('explode', { row: row + dr, x: x + dx, side: 'zombie' });
+      this.shake = Math.max(this.shake || 0, 0.25);
+      return hits.length;
+    },
     lobLand(p) {
       if (p.freezeArea) { this.freezeBurst(p); return; }
+      if (p.blastArea) { this.grenade(p); return; }
       const near = this.zombiesInRow(p.row).filter(z => !z.flying && !z.burrowed && Math.abs(z.x - p.x) <= Math.max(0.6, p.splash)).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
       if (near) this.splash(p, near); else this.fx('explode', { row: p.row, x: p.x, side: 'zombie' });
     },
@@ -520,15 +531,12 @@
       const firstClear = !rec.cleared, had3 = rec.stars.every(Boolean);
       rec.cleared = true; rec.plays++; rec.stars = rec.stars.map((v, i) => v || stars[i]);
       rec.bestTime = rec.bestTime == null ? Math.round(this.t) : Math.min(rec.bestTime, Math.round(this.t));
-      const g = {}, practice = this.practice;
-      g.gold = Math.round((firstClear ? reward.gold : reward.gold * 0.3) + this.stats.gold);
-      g.exp = firstClear ? reward.exp : Math.round(reward.exp * 0.5);
-      if (firstClear && reward.gems) g.gems = reward.gems;
+      const practice = this.practice, evOn = st.mode === 'event' && !practice && RK.EventsSys.isActive(st.event);
+      const g = RK.Rewards.forStage(st, { first: firstClear, eventActive: evOn });   // same rules as the pre-battle preview
+      g.gold = Math.round((g.gold || 0) + this.stats.gold);
       if (!had3 && rec.stars.every(Boolean)) g.gems = (g.gems || 0) + 30;
-      if (reward.fragments) g.fragments = firstClear ? reward.fragments : Math.ceil(reward.fragments / 2);
-      if (reward.materials) Object.assign(g, reward.materials);
-      if (firstClear && reward.unlock) g.unlock = reward.unlock;
-      if (st.mode === 'event' && !practice && RK.EventsSys.isActive(st.event)) { g.eventDonut = reward.eventDonut + this.stats.eventDonuts * 5; RK.EventsSys.state(st.event).stages[st.id] = true; }
+      if (evOn) { g.eventDonut = (g.eventDonut || 0) + this.stats.eventDonuts * 5; RK.EventsSys.state(st.event).stages[st.id] = true; }
+      if (st.mode === 'farm') RK.Farm.recordClear(st);
       if (practice) { for (const k in g) if (k !== 'exp') delete g[k]; g.gold = 50; }
       const got = RK.Eco.grant(g, { event: st.event });
       sd.stats.wins++; if (firstClear && st.mode === 'story') sd.stats.stagesCompleted++;

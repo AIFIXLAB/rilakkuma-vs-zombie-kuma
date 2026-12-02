@@ -1,4 +1,14 @@
-# Asset Report — Version 1.1
+# Asset Report — Version 1.2
+
+## ฮีโร่สีพิเศษ 15 ตัว (v1.2) — ไม่มีภาพใหม่
+ในชุดภาพไม่มีหมีตัวที่ยังไม่ได้ใช้เหลืออยู่ (ตรวจทั้ง 37 แผ่นต้นฉบับแล้ว) จึงสร้างจากภาพตัวละครเดิมของผู้ใช้ ย้อมสีตอนโหลดเกม (`RK.Assets.makeVariants`, canvas blend mode) + ออร่าเรืองแสงในสนาม:
+| ฮีโร่ | ภาพต้นแบบ | โทนสี |
+|---|---|---|
+| GOLD_DONUT_KUMA / GOLD_DONUT_CANNON / GOLD_PILOT_KUMA / GOLD_PEPPER_PANDA / GOLD_UFO_TORI | Donut Kuma / Donut Cannon / Pilot Kuma / Pepper Panda / UFO Tori | ทอง |
+| INFERNO_GOGGLE_CAT · FROST_SAILOR_KUMA · SHADOW_CHOCO_KUMA · TOXIC_LADLE_TORI · THUNDER_BRUSH_CAT | Goggle Cat · Sailor Kuma · Choco Kuma · Ladle Tori · Brush Cat | แดงเพลิง · ฟ้าน้ำแข็ง · ม่วงเงา · เขียวพิษ · ฟ้าไฟฟ้า |
+| ROSE_ROLLINGPIN_CHEF · STEEL_SWATTER_PANDA · AZURE_DONUT_KORI · EMBER_PENGUIN_CHEF · MINT_HOSE_BEAR | Rolling Pin Chef · Swatter Panda · Donut Kori · Penguin Chef · Hose Bear | ชมพูกุหลาบ · เหล็ก · น้ำเงิน · ส้มถ่าน · มิ้นต์ |
+ถ้ามีภาพจริงของตัวไหน: ใส่ไฟล์ใน `Assets/Characters/Attackers/`, เพิ่ม id ใน `data/assets.js` แล้วลบ `variant` ของตัวนั้น
+
 
 ## ตัวละครใหม่ 6 ตัว (ภาพจากผู้ใช้ 2026-11-30)
 ตัดจากภาพที่ผู้ใช้ส่งมา (พื้นหลังโปร่งใส/ขาว แยกด้วยช่อง 3×2) ย่อเหลือด้านยาว 320 px เท่าตัวละครเดิม · ไม่ได้วาดเพิ่ม

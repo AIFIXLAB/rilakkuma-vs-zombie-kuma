@@ -56,6 +56,14 @@
       return (this._cache[key] = out);
     },
     skin(id, costume) { const c = costume && RK.Data.costumes[costume]; if (!c || !c.tint) return this.images[id]; return this.recolor(id, c.tint, c.amount, c.dark) || this.images[id]; },
+    // special-colour heroes: build their sprite from the base character's art once everything is loaded
+    makeVariants() {
+      for (const c of Object.values(RK.Data.characters)) {
+        const v = c.variant; if (!v || this.images[c.asset] || !this.images[v.base]) continue;
+        const img = this.recolor(v.base, v.tint, v.amount, v.dark);
+        if (img) this.images[c.asset] = img;
+      }
+    },
     tinted(id, tint) { const t = tint && this.TINTS[tint]; if (!t) return this.images[id]; return this.recolor(id, t[0], t[1]) || this.images[id]; },
     silhouette(id) {
       const key = id + '|sil'; if (this._cache[key]) return this._cache[key];

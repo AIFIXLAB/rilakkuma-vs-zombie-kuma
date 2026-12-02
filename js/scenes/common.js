@@ -31,7 +31,7 @@
     if (k > 0) { ctx.fillStyle = color || '#8BE05F'; UI.roundRect(ctx, x + 2, y + 2, Math.max(h - 4, (w - 4) * Math.min(1, k)), h - 4, (h - 4) / 2); ctx.fill(); }
   };
   Scenes.costText = function (cost) {
-    const n = { gold: 'ทอง', gems: 'เพชร', cookie: 'คุกกี้', honey: 'น้ำผึ้ง', recipe: 'ตำรา', iron: 'เหล็ก', crystal: 'คริสตัล', rainbow: 'น้ำตาลรุ้ง', frag: 'เศษ' };
+    const n = { fragments: 'เศษตัวละคร', frag: 'เศษตัวละคร', gold: 'ทอง', gems: 'เพชร', cookie: 'คุกกี้', honey: 'น้ำผึ้ง', recipe: 'ตำรา', iron: 'เหล็ก', crystal: 'คริสตัล', rainbow: 'น้ำตาลรุ้ง', frag: 'เศษ' };
     return Object.keys(cost).filter(k => cost[k]).map(k => `${n[k] || k} ${cost[k].toLocaleString()}`).join(' · ');
   };
   // red dot helper

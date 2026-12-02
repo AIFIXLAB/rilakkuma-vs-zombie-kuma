@@ -245,6 +245,31 @@ RK.Data.difficulty = d => { const q = v => Math.round(v * 1e8) / 1e8; return { h
     return id;
   });
 
+  // ---------------- Farming stages (ด่านล่ารางวัล): replay as often as you like, FULL reward every clear ----------------
+  // 4 farms × 5 tiers. Tier n+1 opens after clearing tier n of the same farm. Gem Vault: 3 rewarded clears per day.
+  const TIER = [{ th: 'ง่าย', d: 6, town: 0 }, { th: 'ปกติ', d: 22, town: 1 }, { th: 'ยาก', d: 42, town: 3 }, { th: 'โหด', d: 66, town: 5 }, { th: 'นรก', d: 95, town: 7 }];
+  RK.Data.farms = [
+    { id: 'GOLD', nameTH: 'เหมืองทองคำ', icon: 'gold', color: '#FFC21A', map: 'MAP_EV_DONUT', desc: 'ซอมบี้ทิ้งทอง ×3 · ได้ทองก้อนใหญ่ทุกครั้งที่ผ่าน', goldMult: 3,
+      reward: t => ({ gold: [900, 1800, 3400, 6000, 10000][t], exp: [20, 40, 70, 110, 160][t] }) },
+    { id: 'MAT', nameTH: 'โรงงานวัตถุดิบ', icon: 'cookie', color: '#C98A4B', map: 'MAP_EV_HARVEST', desc: 'คุกกี้ · น้ำผึ้ง · สูตรลับ · เหล็ก · คริสตัล — ของอัปเกรดตัวละคร',
+      reward: t => ({ cookie: [15, 25, 40, 60, 90][t], honey: [0, 6, 12, 20, 30][t], recipe: [0, 1, 3, 5, 8][t], iron: [0, 0, 2, 4, 6][t], crystal: [0, 0, 0, 2, 4][t], rainbow: [0, 0, 0, 0, 1][t], gold: [200, 400, 700, 1000, 1500][t] }) },
+    { id: 'EXP', nameTH: 'ลานฝึกฮีโร่', icon: 'fragments', color: '#A54FE0', map: 'MAP_EV_SAKURA', desc: 'EXP ผู้เล่น + เศษตัวละคร (ใช้อัปดาว Star Evolution)',
+      reward: t => ({ exp: [60, 120, 220, 350, 500][t], fragments: [6, 12, 20, 30, 45][t], gold: [300, 500, 800, 1200, 1800][t] }) },
+    { id: 'GEM', nameTH: 'ห้องนิรภัยเพชร', icon: 'gems', color: '#3AA0F0', map: 'MAP_EV_ANNIV', desc: 'เพชร + ตั๋วสุ่ม · ได้รางวัลวันละ 3 ครั้ง', daily: 3,
+      reward: t => ({ gems: [15, 25, 40, 60, 80][t], tickets: [0, 0, 1, 1, 2][t], gold: [300, 600, 900, 1300, 2000][t] }) }
+  ];
+  RK.Data.farms.forEach((F, fi) => {
+    F.stages = TIER.map((T, t) => {
+      const id = `FM-${F.id}-${t + 1}`, r = rng(9000 + fi * 10 + t), d = T.d, TW = RK.Data.towns[T.town];
+      RK.Data.stages[id] = { id, mode: 'farm', farm: F.id, tier: t + 1, number: t + 1, name: `${F.nameTH} · ${T.th}`, desc: F.desc, map: F.map, goldMult: F.goldMult || 1,
+        startingDonut: 150 + d * 3, baseHP: Math.round(1000 * RK.Data.difficulty(d).atk / 50) * 50, d, scale: RK.Data.difficulty(d), recommendedPower: Math.round(100 * Math.pow(1.03, d - 1)),
+        waves: buildWaves(r, { d, waves: 3 + Math.min(2, t), perWave: 4 + Math.floor(d / 14), pools: { basic: TW.basic, special: TW.special, ranged: TW.ranged }, lanes: 'random', mini: t >= 2 ? TW.mini : null }),
+        terrain: [], stars: [{ type: 'clear', text: 'ผ่านด่าน' }, { type: 'baseHpAbove', value: 0.5, text: 'ฐาน ≥ 50%' }, { type: 'baseHpAbove', value: 0.9, text: 'ฐาน ≥ 90%' }],
+        reward: F.reward(t), firstBonus: { gems: 10 + t * 10 } };
+      return id;
+    });
+  });
+
   // ---------------- Endless ----------------
   RK.Data.stages['ENDLESS'] = { id: 'ENDLESS', mode: 'endless', name: 'โหมดไม่รู้จบ', map: 'MAP_EV_HARVEST', startingDonut: 200, baseHP: 1500, d: 5, scale: { hp: 1, atk: 1 }, endless: true,
     waves: [], terrain: [], stars: [], reward: { gold: 0, exp: 0 } };

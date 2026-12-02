@@ -74,6 +74,9 @@
       const patch = (x, y, w, h, txt) => { ctx.fillStyle = '#F3E3C8'; UI.roundRect(ctx, x, y, w, h, 10); ctx.fill(); UI.text(ctx, txt, x + w / 2, y + h / 2, { size: 22, color: '#6B3F1C', outline: false }); };
       Scenes.progressBar(ctx, 215, 872, 315, 26, dDone / dl.length, '#FFD93B'); patch(445, 868, 90, 34, `${dDone}/${dl.length}`);
       Scenes.progressBar(ctx, 700, 872, 360, 26, wDone / wl.length, '#FFD93B'); patch(975, 868, 100, 34, `${wDone}/${wl.length}`);
+      // farming stages shortcut (gold, materials, EXP, gems) — new in v1.2
+      UI.btn(ctx, { x: 168, y: 150, w: 360, h: 88, label: '💰 ด่านล่ารางวัล', color: 'yellow', forcePill: true, size: 30 }, go(Scenes.farm, {}));
+      A.fitImg(ctx, A.get('UI_ICON_COIN'), 470, 128, 56, 56);
       UI.area(R(133, 824, 420, 96), go(Scenes.missions)); UI.area(R(580, 824, 500, 96), go(Scenes.missions, { tab: 1 }));
       UI.btn(ctx, { x: 1380, y: 842, w: 175, h: 64, label: lg.canClaim ? 'รับได้แล้ว!' : 'รับแล้ว ✓', color: lg.canClaim ? 'yellow' : 'gray', forcePill: true, size: 22 }, go(Scenes.login));
       // badges for claimables
@@ -244,12 +247,36 @@
     UI.text(ctx, `Wave ${st.mode === 'endless' ? '∞' : st.waves.length} · โดนัทเริ่ม ${st.startingDonut} · พลังแนะนำ ${st.recommendedPower || '-'}`, x + w / 2, y + 80, { size: 20, color: '#9A6A3A', outline: false });
     UI.text(ctx, `พลังทีมของคุณ ${pw}`, x + w / 2, y + 106, { size: 20, color: pw >= (st.recommendedPower || 0) ? '#3E9A2B' : '#D33', outline: false });
     const ens = []; (st.waves || []).forEach(wv => wv.spawns.forEach(g => { if (!ens.includes(g.enemy)) ens.push(g.enemy); }));
-    ens.slice(0, 7).forEach((id, i) => { const e = D.enemies[id]; A.fitImg(ctx, A.get(e.asset), x + 24 + i * 86, y + 122, 80, 88, true); if (e.isBoss || e.miniBoss) UI.text(ctx, 'BOSS', x + 64 + i * 86, y + 130, { size: 14, color: '#FF6B6B' }); });
-    const rw = st.reward || {}, keys = Object.keys(rw).filter(k => typeof rw[k] === 'number' && rw[k] > 0 && k !== 'exp').slice(0, 5);
-    UI.text(ctx, 'รางวัล', x + 30, y + 240, { size: 18, align: 'left', color: '#9A6A3A', outline: false });
-    keys.forEach((k, i) => UI.item(ctx, k === 'fragments' ? 'fragments' : k, rw[k], x + 90 + i * 82, y + 220, 74));
-    (rw.unlock || []).filter(id => !RK.Save.isOwned(id)).slice(0, 2).forEach((id, i) => { UI.box(ctx, x + 520 + i * 60, y + 220, 56, 74, '#FFE9F3', '#FF7FB0', 12); A.fitImg(ctx, A.get(D.characters[id].asset), x + 524 + i * 60, y + 224, 48, 66, true); });
-    (st.stars || []).forEach((s, i) => UI.text(ctx, `★ ${s.text}`, x + 30 + i * 205, y + h - 34, { size: 16, align: 'left', color: ((sd.stages[st.id] || { stars: [] }).stars[i]) ? '#3E9A2B' : '#9A6A3A', outline: false, maxW: 200 }));
+    ens.slice(0, Math.floor((w - 40) / 70)).forEach((id, i) => { const e = D.enemies[id]; A.fitImg(ctx, A.get(e.asset), x + 24 + i * 70, y + 114, 62, 64, true); if (e.isBoss || e.miniBoss) UI.text(ctx, 'BOSS', x + 55 + i * 70, y + 122, { size: 13, color: '#FF6B6B' }); });
+    Scenes.rewardRows(ctx, st, x + 16, y + 186, w - 32);
+    (st.stars || []).forEach((s, i) => UI.text(ctx, `★ ${s.text}`, x + 30 + i * 205, y + h - 22, { size: 16, align: 'left', color: ((sd.stages[st.id] || { stars: [] }).stars[i]) ? '#3E9A2B' : '#9A6A3A', outline: false, maxW: 200 }));
+  };
+  // "what do I get?" — exact rewards from RK.Rewards (the same function win() uses): first clear vs replay
+  Scenes.rewardRows = function (ctx, st, x, y, w) {
+    if (!st || st.mode === 'vs' || st.mode === 'endless') {
+      if (st && st.mode === 'endless') UI.text(ctx, 'รางวัล: ทอง 80/Wave + ทองจากซอมบี้ + เพชร 10 ทุก 5 Wave', x + w / 2, y + 40, { size: 20, color: '#6B3F1C', outline: false });
+      return;
+    }
+    const P = RK.Rewards.preview(st), S = 56, farm = st.mode === 'farm';
+    const row = (label, g, yy, done, note) => {
+      UI.box(ctx, x, yy, w, S + 8, done ? '#EDEDED' : farm ? '#FFF4CC' : '#FFF9EE', done ? '#C8C8C8' : '#E6C48F', 14);
+      UI.text(ctx, label, x + 70, yy + (note ? 22 : (S + 8) / 2), { size: 18, color: done ? '#999' : '#6B3F1C', outline: false, maxW: 128 });
+      if (note) UI.text(ctx, note, x + 70, yy + 46, { size: 14, color: done ? '#999' : '#3E9A2B', outline: false, maxW: 128 });
+      const keys = Object.keys(g).filter(k => k !== 'unlock' && g[k] > 0);
+      let ix = x + 146;
+      keys.slice(0, Math.floor((w - 150) / (S + 6))).forEach(k => { ctx.save(); if (done) ctx.globalAlpha = 0.45; UI.item(ctx, k, g[k], ix, yy + 4, S); ctx.restore(); ix += S + 6; });
+      (g.unlock || []).filter(id => !RK.Save.isOwned(id)).slice(0, 2).forEach(id => { UI.box(ctx, ix, yy + 4, S, S, '#FFE9F3', '#FF7FB0', 12); A.fitImg(ctx, A.get(D.characters[id].asset), ix + 4, yy + 6, S - 8, S - 14, true); UI.text(ctx, 'ตัวใหม่', ix + S / 2, yy + S - 4, { size: 13, color: '#FF5E9A' }); ix += S + 6; });
+    };
+    if (farm) {
+      row('ทุกครั้ง', P.repeat, y, false, P.goldMult > 1 ? `ทองซอมบี้ ×${P.goldMult}` : 'ได้เต็มทุกรอบ');
+      const F = D.farms.find(f => f.id === st.farm), left = RK.Farm.left(st.farm);
+      row('ครั้งแรก +', st.firstBonus || {}, y + S + 14, P.cleared, P.cleared ? '✓ รับแล้ว' : 'โบนัส');
+      if (F && F.daily) UI.text(ctx, `วันนี้ได้รางวัลอีก ${left}/${F.daily} ครั้ง`, x + w - 4, y - 14, { size: 16, align: 'right', color: left ? '#2477B8' : '#D33', outline: false });
+    } else {
+      row('ผ่านครั้งแรก', P.first, y, P.cleared, P.cleared ? '✓ รับแล้ว' : null);
+      row('เล่นซ้ำ', P.repeat, y + S + 14, false, '+ทองจากซอมบี้');
+      if (P.star3) UI.text(ctx, `3 ดาวครั้งแรก +${P.star3} เพชร`, x + w - 4, y - 14, { size: 16, align: 'right', color: '#2477B8', outline: false });
+    }
   };
   // Pre-battle for non-story modes
   Scenes.prebattle = function (stageId, opts) { E.setScene(Scenes.pre, Object.assign({ stageId }, opts || {})); };
@@ -257,17 +284,18 @@
     init(a) { this.boost = []; },
     draw(ctx) {
       const st = D.stages[this.args.stageId];
-      Scenes.frame(ctx, { title: st.mode === 'endless' ? 'โหมดไม่รู้จบ' : st.name, bg: D.maps[st.map].asset, back: this.args.back || (() => E.setScene(st.mode === 'event' ? Scenes.event : st.mode === 'endless' ? Scenes.lobby : Scenes.modes, { id: st.event })) });
+      Scenes.frame(ctx, { title: st.mode === 'endless' ? 'โหมดไม่รู้จบ' : st.name, bg: D.maps[st.map].asset, back: this.args.back || (() => E.setScene(st.mode === 'farm' ? Scenes.farm : st.mode === 'event' ? Scenes.event : st.mode === 'endless' ? Scenes.lobby : Scenes.modes, { id: st.event })) });
       Scenes.stageInfo(ctx, st, 40, 120, 800, 380);
-      if (st.desc) UI.text(ctx, st.desc, 440, 470, { size: 22, color: '#B05050', outline: false, maxW: 760 });
-      if (st.mode === 'endless') { UI.text(ctx, `สถิติสูงสุด: WAVE ${RK.Save.data.endless.best}`, 440, 470, { size: 26, color: '#6B3F1C', outline: false }); }
+      if (st.desc) UI.text(ctx, st.desc, 440, 525, { size: 22, color: '#FFFFFF', maxW: 780 });
+      if (st.mode === 'endless') { UI.text(ctx, `สถิติสูงสุด: WAVE ${RK.Save.data.endless.best}`, 440, 420, { size: 26, color: '#6B3F1C', outline: false }); }
       if (this.args.practice) UI.text(ctx, 'โหมดฝึก: กิจกรรมนี้ยังไม่เปิด — เล่นได้แต่ไม่ได้รางวัลกิจกรรม', 440, 440, { size: 20, color: '#D33', outline: false });
       UI.panel(ctx, 870, 120, 780, 380, {});
       Scenes.teamStrip(ctx, 890, 136, 740, Scenes.pre);
       UI.text(ctx, 'บูสเตอร์', 60, 560, { size: 22, align: 'left', color: '#fff' });
       Scenes.boosterStrip(ctx, 60, 590, this.boost);
       if (st.rules && st.rules.roles) UI.text(ctx, 'ใช้ได้เฉพาะ: ' + st.rules.roles.join(', '), 836, 740, { size: 22, color: '#fff' });
-      UI.btn(ctx, { label: 'เริ่มเกม', x: 1290, y: 780, w: 340, h: 110 }, () => {
+      const noMore = st.mode === 'farm' && RK.Farm.left(st.farm) <= 0;
+      UI.btn(ctx, { label: noMore ? 'พรุ่งนี้มาใหม่' : 'เริ่มเกม', x: 1290, y: 780, w: 340, h: 110, disabled: noMore, why: 'ห้องนิรภัยเพชรได้รางวัลวันละ 3 ครั้ง' }, () => {
         const deck = RK.Save.deck;
         E.setScene(RK.Battle, { stageId: st.id, deck: deck.slice(), deck2: (RK.Save.data.teams.presets[(RK.Save.data.teams.active + 1) % 5].members.length ? RK.Save.data.teams.presets[(RK.Save.data.teams.active + 1) % 5].members : deck).slice(), boosters: this.boost.slice(), practice: this.args.practice });
       });

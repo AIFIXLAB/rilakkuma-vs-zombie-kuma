@@ -46,11 +46,11 @@
       if (d.aura && d.aura.type === 'wetFloor') {
         for (const z of b.zombiesInRow(this.row)) { const dx = (z.x - this.x) * this.facing; if (dx > 0.1 && dx <= 0.5 + d.aura.cellsAhead) C().addStatus(z, { type: 'wet', strength: d.aura.slow, duration: 0.25 }); }
       }
-      if (this.burstLeft > 0) { this.burstT -= dt; if (this.burstT <= 0) { this.fireAt(b, this.findTarget(b)); this.burstLeft--; this.burstT = a.burstGap || 0.15; } }
+      if (this.burstLeft > 0) { this.burstT -= dt; if (this.burstT <= 0) { const t = this.pickTarget(b); if (MULTI[a.pattern]) this.volley(b); else this.shoot(b, t, a.cross ? { cross: a.cross } : null); this.burstLeft--; this.burstT = a.burstGap || 0.15; } }
       if (!d.atk || a.pattern === 'none') return;
       this.atkTimer -= dt * rate;
       if (this.atkTimer > 0) return;
-      const target = MULTI[a.pattern] ? this.findAreaTarget(b, MULTI[a.pattern]) : this.findTarget(b);
+      const target = this.pickTarget(b);
       if (!target) {
         // VS only: the zombie base is a valid target for shooters whose range reaches the far edge
         if (b.mode === 'vs' && this.facing > 0 && ['single', 'burst', 'piercing', 'splash', 'spread'].includes(a.pattern) && this.x + d.range + 0.6 >= b.cols + 0.3) {
@@ -64,7 +64,24 @@
       this.atkTimer = d.attackSpeed;
       this.attack(b, target);
     }
-    canHitAir() { const p = this.data.attack.pattern; return ['single', 'burst', 'piercing', 'spread', 'chain', 'beam', 'splash', 'tri', 'fan5', 'hex', 'bomb'].includes(p); }
+    canHitAir() { const p = this.data.attack.pattern; if (this.data.attack.sweep3 && this.data.antiAir) return true; return ['single', 'burst', 'piercing', 'spread', 'chain', 'beam', 'splash', 'tri', 'fan5', 'hex', 'bomb'].includes(p); }
+    // who to attack: own lane first; 'aim3' / 'sweep3' heroes also watch the two neighbouring lanes in front of them
+    pickTarget(b) {
+      const a = this.data.attack;
+      if (MULTI[a.pattern]) return this.findAreaTarget(b, MULTI[a.pattern]);
+      const t = this.findTarget(b);
+      if (t || !(a.aim3 || a.sweep3)) return t;
+      return this.findAreaTarget(b, { rows: 1, slope: 3 });
+    }
+    // fire at a target; with aim3 a shot at a neighbouring lane steers into that lane first
+    shoot(b, target, extra) {
+      const a = this.data.attack;
+      if (a.aim3 && target && target.row !== this.row) {
+        if (a.pattern === 'lob') return this.fireAt(b, target, target.row, extra);
+        return this.fireDir(b, 1, a.aimSlope || 3, target.row - this.row, Object.assign({ pattern: a.pattern === 'piercing' ? 'piercing' : 'single', maxHits: a.maxHits || 0, knock: a.knock || 0, cross: a.cross || 0 }, extra || {}));
+      }
+      return this.fireAt(b, target, null, extra);
+    }
     // multi-direction shooters: any zombie in the rows their shots cover (both sides for 6-way)
     findAreaTarget(b, m) {
       let best = null, bd = 1e9; const R = this.data.range + 0.35;
@@ -79,6 +96,13 @@
         const d = Math.abs(dx) + Math.abs(z.row - this.row) * 0.5; if (d < bd) { bd = d; best = z; }
       }
       return best;
+    }
+    volley(b) {
+      const a = this.data.attack, k = a.slope || MULTI[a.pattern].slope, ex = a.pierce ? { pattern: 'piercing', maxHits: a.maxHits || 0 } : null;
+      if (a.pattern === 'tri') for (const n of [-1, 0, 1]) this.fireDir(b, 1, k, n, ex);
+      else if (a.pattern === 'fan5') for (const n of [-2, -1, 0, 1, 2]) this.fireDir(b, 1, k * (n ? Math.abs(n) : 1), n, ex);
+      else for (const dir of [1, -1]) for (const n of [-1, 0, 1]) this.fireDir(b, dir, k, n, ex);
+      RK.Audio.play('projectile');
     }
     // fire one projectile along a direction: dir = +1 forward / -1 backward (relative to facing), slope = rows per cell
     // the shot travels diagonally until it reaches lane row+lanes, then flies straight along that lane
@@ -111,7 +135,10 @@
       const atk = d.atk;
       switch (a.pattern) {
         case 'melee': {
-          const hits = a.hitAll ? b.zombiesInRow(this.row).filter(z => z.targetable && !z.flying && this.inFront(z)) : [target];
+          const hits = a.sweep3 ? b.zombies.filter(z => !z.dying && z.targetable && (!z.flying || this.data.antiAir) && Math.abs(z.row - this.row) <= 1 && (z.x - this.x) * this.facing >= -0.25 && (z.x - this.x) * this.facing <= d.range + 0.35)
+            : a.hitAll ? b.zombiesInRow(this.row).filter(z => z.targetable && !z.flying && this.inFront(z)) : [target];
+          if (a.sweep3) for (const dr of [-1, 0, 1]) if (this.row + dr >= 0 && this.row + dr < b.grid.rows) b.fx('slash', { row: this.row + dr, x: this.x + 0.8 * this.facing, side: 'zombie' });
+          if (a.knock) hits.forEach(z => b.knock(z, a.knock * this.facing));
           hits.forEach(z => { C().applyDamage(b, z, atk, this.dmgOpts({ status: a.status })); if (a.stunChance && RK.RNG.next() < a.stunChance) C().addStatus(z, { type: 'stun', strength: 1, duration: a.stunDuration || 0.8 }); });
           b.fx('slash', target); break;
         }
@@ -146,14 +173,13 @@
           for (const dr of [-1, 0, 1]) { const r = this.row + dr; if (r < 0 || r >= b.grid.rows) continue; this.fireAt(b, dr === 0 ? target : null, r); }
           break;
         }
-        case 'tri': { const k = a.slope || 0.6; for (const n of [-1, 0, 1]) this.fireDir(b, 1, k, n); RK.Audio.play('projectile'); break; }
-        case 'fan5': { const k = a.slope || 0.5; for (const n of [-2, -1, 0, 1, 2]) this.fireDir(b, 1, k * (n ? Math.abs(n) : 1), n); RK.Audio.play('projectile'); break; }
-        case 'hex': { const k = a.slope || 0.7; for (const dir of [1, -1]) for (const n of [-1, 0, 1]) this.fireDir(b, dir, k, n); RK.Audio.play('projectile'); break; }
-        case 'bomb': this.fireAt(b, target, null, { cross: a.cross || 0.7 }); break;
-        case 'burst': this.fireAt(b, target); this.burstLeft = a.shots - 1; this.burstT = a.burstGap; break;
+        case 'tri': case 'fan5': case 'hex':
+          this.volley(b); if ((a.shots || 1) > 1) { this.burstLeft = a.shots - 1; this.burstT = a.burstGap || 0.2; } break;
+        case 'bomb': this.shoot(b, target, { cross: a.cross || 0.7 }); if ((a.shots || 1) > 1) { this.burstLeft = a.shots - 1; this.burstT = a.burstGap || 0.2; } break;
+        case 'burst': this.shoot(b, target); this.burstLeft = a.shots - 1; this.burstT = a.burstGap; break;
         default:
-          this.fireAt(b, target);
-          if ((a.multi || 1) > 1) { this.burstLeft = a.multi - 1; this.burstT = 0.15; }
+          this.shoot(b, target);
+          if ((a.shots || a.multi || 1) > 1) { this.burstLeft = (a.shots || a.multi) - 1; this.burstT = a.burstGap || 0.15; }
       }
     }
     fireAt(b, target, row, extra) {
@@ -161,9 +187,9 @@
       if (!target && row === this.row) return;
       const dir = this.facing, lob = a.pattern === 'lob';
       b.spawnProjectile(Object.assign({ side: 'bear', row, x: this.x + 0.35 * dir, speed: (a.projectileSpeed || 7) * dir, damage: this.data.atk * (this.terrain === 'Special Ground' ? 1.25 : 1), type: a.damageType,
-        pattern: lob ? 'splash' : a.pattern, splash: a.splashRadius || 0, status: a.status, ignoreDef: a.ignoreDef, img: (RK.Data.projectiles[a.projectile] || {}).asset || 'DONUT_NORMAL',
+        pattern: lob ? 'splash' : a.pierce ? 'piercing' : a.pattern, splash: a.splashRadius || 0, status: a.status, ignoreDef: a.ignoreDef, img: (RK.Data.projectiles[a.projectile] || {}).asset || 'DONUT_NORMAL',
         scale: a.projectileScale || 1, tint: a.projectileTint, range: this.data.range + 0.6, startX: this.x, knock: a.knock || 0, crit: this.crit, antiAir: this.data.antiAir,
-        lob, targetX: lob && target ? target.x : null, targetRow: lob && target ? target.row : null, hitsAir: !lob, source: this, arc: lob, maxHits: a.maxHits || 0, freezeArea: a.freezeArea || null }, extra || {}));
+        lob, targetX: lob && target ? target.x : null, targetRow: lob && target ? target.row : null, hitsAir: !lob, source: this, arc: lob, maxHits: a.maxHits || 0, freezeArea: a.freezeArea || null, blastArea: a.blastArea || null }, extra || {}));
       RK.Audio.play('projectile');
     }
     neighbors(b, radius) { return b.units.filter(u => u !== this && !u.dying && Math.abs(u.row - this.row) <= radius && Math.abs(u.col - this.col) <= radius); }
