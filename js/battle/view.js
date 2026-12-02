@@ -365,7 +365,10 @@
       UI.text(ctx, `${Math.ceil(b.baseHp)} / ${b.baseMax}`, bx + bw / 2, bb.y + 48, { size: 21 });
       UI.text(ctx, 'ฐาน', bx + bw / 2, bb.y + 17, { size: 16, color: '#8B5A2B', outline: false });
       const w = R(604, 12, 520, 92); UI.panel(ctx, w.x, w.y, w.w, w.h, { r: 24 });
-      if (b.mode === 'endless') {
+      if (b.coopEndless) {   // wave + live reward pot (gold / gems / tickets collected so far)
+        UI.text(ctx, b.waveIdx < 0 ? `เตรียมตัว ${Math.ceil(Math.max(0, b.waveDelay))} วิ` : `♾ WAVE ${b.waveIdx + 1}`, w.x + 110, w.y + 34, { size: 30, color: '#FFE14D' });
+        const pot = b.pot; UI.text(ctx, `สะสม 🪙${RK.Eco.fmt((pot.gold || 0) + Math.round(b.stats.gold))}  💎${pot.gems || 0}  🎫${pot.tickets || 0}`, w.x + 360, w.y + 34, { size: 22, color: '#fff', maxW: 300 });
+      } else if (b.mode === 'endless') {
         UI.text(ctx, b.waveIdx < 0 ? `เตรียมตัว ${Math.ceil(Math.max(0, b.waveDelay))} วิ` : `ENDLESS · WAVE ${b.waveIdx + 1}`, w.x + 180, w.y + 34, { size: 30, color: '#FFE14D' });
         UI.text(ctx, `สถิติ ${RK.Save.data.endless.best} · กำจัด ${b.stats.killed}`, w.x + 400, w.y + 34, { size: 22 });
       } else {
@@ -373,7 +376,7 @@
         UI.text(ctx, b.waveIdx < 0 ? `เตรียมตัว ${Math.ceil(Math.max(0, b.waveDelay))} วิ` : `WAVE ${cur}/${tot}`, w.x + 120, w.y + 34, { size: 30, color: b.waveIdx >= 0 && b.waves[b.waveIdx].final ? '#FF6B6B' : '#FFE14D' });
         UI.text(ctx, `ซอมบี้เหลือ ${b.zombiesRemaining}`, w.x + 370, w.y + 34, { size: 24 });
       }
-      const pk = b.mode === 'endless' ? (b.waveIdx >= 0 && b.waves[b.waveIdx] ? 1 - b.queue.length / Math.max(1, b.waves[b.waveIdx].spawns.length) : 0) : b.stats.killed / Math.max(1, b.totalZombies);
+      const pk = b.endless ? (b.waveIdx >= 0 && b.waves[b.waveIdx] ? 1 - b.queue.length / Math.max(1, b.waves[b.waveIdx].spawns.length) : 0) : b.stats.killed / Math.max(1, b.totalZombies);
       ctx.fillStyle = '#5a3212'; UI.roundRect(ctx, w.x + 24, w.y + 58, w.w - 48, 18, 9); ctx.fill();
       ctx.fillStyle = '#FF7FB0'; UI.roundRect(ctx, w.x + 26, w.y + 60, Math.max(8, (w.w - 52) * U.clamp(pk, 0, 1)), 14, 7); ctx.fill();
       // skill gauge
@@ -519,7 +522,7 @@
       const pw = 980, ph = 680, x = (W() - pw) / 2, y = 150 + (1 - k) * 60;
       ctx.save(); ctx.globalAlpha = k;
       let title = Rz.win ? 'ชนะแล้ว! VICTORY' : 'แพ้แล้ว… DEFEAT';
-      if (Rz.endless) title = `จบรอบ — ถึง WAVE ${Rz.wave}`;
+      if (Rz.endless) title = Rz.coopEndless ? `CO-OP ไม่รู้จบ — ผ่าน ${Rz.cleared} เวฟ!` : `จบรอบ — ถึง WAVE ${Rz.wave}`;
       if (Rz.vs) title = Rz.winner === 'draw' ? 'เสมอ! DRAW' : Rz.winner === 'bear' ? 'ฝั่งหมีชนะ!' : 'ฝั่งซอมบี้ชนะ!';
       UI.panel(ctx, x, y, pw, ph, { title, ribbon: Rz.win || Rz.endless ? 'UI_RIBBON_YELLOW' : 'UI_RIBBON_RED' });
       const btns = [], st = b.stage;
@@ -544,7 +547,12 @@
         btns.push({ label: 'เล่นอีกครั้ง', color: 'green', forcePill: true, action: () => b.restart() });
       } else {
         A.drawFit(ctx, 'ZOM_NORMAL', x + pw / 2 - 90, y + 60, 180, 200);
-        if (Rz.endless) {
+        if (Rz.coopEndless) {
+          const ce = RK.Save.data.coopEndless || { best: 0 };
+          UI.text(ctx, `${Rz.cashedOut ? 'จบเกมและรับรางวัล' : 'ฐานแตกที่ WAVE ' + Rz.wave} · กำจัด ${b.stats.killed} · เวลา ${View.fmtTime(Rz.time)}`, x + pw / 2, y + 290, { size: 26, color: '#6B3F1C', outline: false });
+          UI.text(ctx, `สถิติทีมสูงสุด ${ce.best} เวฟ · รางวัลทั้งหมดนี้เข้าเซฟของทั้งสองคน`, x + pw / 2, y + 330, { size: 22, color: '#FF7FB0', outline: false });
+          View.drawRewards(ctx, Rz.got, x + pw / 2, y + 360, 8);
+        } else if (Rz.endless) {
           UI.text(ctx, `สถิติสูงสุด WAVE ${RK.Save.data.endless.best} · กำจัด ${b.stats.killed}`, x + pw / 2, y + 300, { size: 30, color: '#6B3F1C', outline: false });
           View.drawRewards(ctx, Rz.got, x + pw / 2, y + 360, 6);
         } else {

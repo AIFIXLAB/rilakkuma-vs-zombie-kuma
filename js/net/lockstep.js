@@ -46,6 +46,7 @@
         case 'factory': { const u = unit(); if (u) b.upgradeFactory(u); break; }
         case 'skill': b.useSkill(a.key, a.row, a.pid); break;
         case 'zdeploy': b.vsDeploy(a.zid, a.row); break;
+        case 'cashout': b.cashOut(); break;
       }
     },
     // ---- called by Battle.update once per fixed step ----
@@ -114,13 +115,15 @@
       if (this.closed) return; this.closed = true;
       const b = this.b; if (b.result) return;
       UI.mute = false;
+      if (b.coopEndless && b.state === 'play') { b.cashedOut = true; b.lose(); UI.toast('อีกฝ่ายหลุด — รับรางวัลที่สะสมไว้แล้ว'); return; }
       UI.openModal({ title: 'การเชื่อมต่อขาด', w: 820, h: 420, lines: [why || 'อีกฝ่ายออกจากเกมหรืออินเทอร์เน็ตหลุด', { t: 'เกมนี้จบโดยไม่มีผลแพ้ชนะ', size: 24, color: '#9A6A3A' }],
         buttons: [{ label: 'กลับเมนูออนไลน์', color: 'green', forcePill: true, action: () => { RK.Net.close(); RK.Engine.setScene(RK.Scenes.online); } }] });
     },
     openMenu() {
-      UI.openModal({ title: 'เมนู (ออนไลน์)', w: 760, h: 500, lines: ['เกมออนไลน์ไม่หยุดเวลา — อีกฝ่ายยังเล่นอยู่'], customButtons: true,
+      UI.openModal({ title: 'เมนู (ออนไลน์)', w: 760, h: this.b.coopEndless ? 600 : 500, lines: ['เกมออนไลน์ไม่หยุดเวลา — อีกฝ่ายยังเล่นอยู่'], customButtons: true,
         draw: (ctx, bx) => {
           const items = [['เล่นต่อ', 'green', null], ['ตั้งค่า', 'blue', () => RK.Scenes.openSettings(() => this.openMenu())], ['ออกจากห้อง', 'red', () => this.leave()]];
+          if (this.b.coopEndless && this.b.state === 'play') items.splice(1, 0, ['จบเกม + รับรางวัล', 'yellow', () => UI.confirm('จบเกมและรับรางวัล?', [`ผ่านแล้ว ${this.b.potWaves} เวฟ — ทั้งสองคนได้รางวัลที่สะสมไว้`], () => this.local('cashout', {}))]);
           UI.modal._btns = items.map((it, i) => ({ label: it[0], color: it[1], action: it[2], forcePill: true, x: bx.x + (bx.w - 400) / 2, y: bx.y + 150 + i * 96, w: 400, h: 80, size: 30 }));
         } });
     },

@@ -274,6 +274,21 @@ RK.Data.difficulty = d => { const q = v => Math.round(v * 1e8) / 1e8; return { h
   RK.Data.stages['ENDLESS'] = { id: 'ENDLESS', mode: 'endless', name: 'โหมดไม่รู้จบ', map: 'MAP_EV_HARVEST', startingDonut: 200, baseHP: 1500, d: 5, scale: { hp: 1, atk: 1 }, endless: true,
     waves: [], terrain: [], stars: [], reward: { gold: 0, exp: 0 } };
 
+  // ---------------- CO-OP ENDLESS (online / 2 players, 10-row board): infinite waves, reward pot grows every wave ----------------
+  RK.Data.stages['CO-ENDLESS'] = { id: 'CO-ENDLESS', mode: 'coop', endless: true, name: 'CO-OP ไม่รู้จบ ♾', map: 'MAP_COOP10', startingDonut: 300, baseHP: 2500, d: 5, scale: { hp: 1, atk: 1 },
+    desc: 'ซอมบี้มาไม่หยุด 10 แถว · รางวัลสะสมเพิ่มทุกเวฟ · ทั้งสองคนได้รางวัล', waves: [], terrain: [], stars: [], reward: { gold: 0, exp: 0 }, recommendedPower: 300 };
+  // reward for clearing wave i (1-based) in CO-OP endless — summed into the pot; both players receive the same pot
+  RK.Data.coopEndlessWaveReward = i => {
+    const g = { gold: 120 + 25 * i, exp: 10 + i, cookie: 2 + Math.floor(i / 5) };
+    if (i >= 6) g.honey = 1 + Math.floor(i / 10);
+    if (i % 3 === 0) g.recipe = 1 + Math.floor(i / 15);
+    if (i >= 8 && i % 4 === 0) g.iron = 1 + Math.floor(i / 20);
+    if (i % 5 === 0) g.gems = 10 + i;
+    if (i % 10 === 0) { g.crystal = 2 + Math.floor(i / 20); g.tickets = 1; }
+    if (i % 20 === 0) g.rainbow = 1;
+    return g;
+  };
+
   // ---------------- VS ----------------
   RK.Data.stages['VS'] = { id: 'VS', mode: 'vs', name: 'VS Mode', map: 'MAP_TOWN1', startingDonut: 300, baseHP: 1500, d: 10, scale: { hp: 1, atk: 1 }, waves: [], terrain: [], stars: [], reward: { gold: 150, exp: 30 } };
 })();

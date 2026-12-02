@@ -244,7 +244,7 @@
     const sd = RK.Save.data;
     UI.text(ctx, st.name, x + w / 2, y + 42, { size: 30, color: '#6B3F1C', outline: false, maxW: w - 40 });
     const pw = RK.Prog.teamPower(RK.Save.deck);
-    UI.text(ctx, `Wave ${st.mode === 'endless' ? '∞' : st.waves.length} · โดนัทเริ่ม ${st.startingDonut} · พลังแนะนำ ${st.recommendedPower || '-'}`, x + w / 2, y + 80, { size: 20, color: '#9A6A3A', outline: false });
+    UI.text(ctx, `Wave ${st.mode === 'endless' || st.endless ? '∞' : st.waves.length} · โดนัทเริ่ม ${st.startingDonut} · พลังแนะนำ ${st.recommendedPower || '-'}`, x + w / 2, y + 80, { size: 20, color: '#9A6A3A', outline: false });
     UI.text(ctx, `พลังทีมของคุณ ${pw}`, x + w / 2, y + 106, { size: 20, color: pw >= (st.recommendedPower || 0) ? '#3E9A2B' : '#D33', outline: false });
     const ens = []; (st.waves || []).forEach(wv => wv.spawns.forEach(g => { if (!ens.includes(g.enemy)) ens.push(g.enemy); }));
     ens.slice(0, Math.floor((w - 40) / 70)).forEach((id, i) => { const e = D.enemies[id]; A.fitImg(ctx, A.get(e.asset), x + 24 + i * 70, y + 114, 62, 64, true); if (e.isBoss || e.miniBoss) UI.text(ctx, 'BOSS', x + 55 + i * 70, y + 122, { size: 13, color: '#FF6B6B' }); });
@@ -253,6 +253,15 @@
   };
   // "what do I get?" — exact rewards from RK.Rewards (the same function win() uses): first clear vs replay
   Scenes.rewardRows = function (ctx, st, x, y, w) {
+    if (st && st.endless && st.mode === 'coop') {   // CO-OP endless: show what one cleared wave gives + milestones
+      const w1 = D.coopEndlessWaveReward(1), w10 = D.coopEndlessWaveReward(10);
+      UI.text(ctx, 'รางวัลสะสมทุกเวฟ (ยิ่งเวฟสูงยิ่งเยอะ):', x + 8, y + 6, { size: 18, align: 'left', color: '#6B3F1C', outline: false });
+      let ix = x + 8; Object.keys(w1).forEach(k => { UI.item(ctx, k, w1[k], ix, y + 22, 54); ix += 60; });
+      UI.text(ctx, 'ทุก 5 เวฟ +เพชร · ทุก 10 เวฟ:', ix + 10, y + 50, { size: 17, align: 'left', color: '#2477B8', outline: false });
+      ix += 250; ['gems', 'tickets', 'crystal'].forEach(k => { UI.item(ctx, k, w10[k], ix, y + 22, 54); ix += 60; });
+      UI.text(ctx, 'ทั้งสองคนได้รางวัลเท่ากัน · กดหยุด → จบเกมรับรางวัลได้ทุกเมื่อ', x + 8, y + 100, { size: 16, align: 'left', color: '#9A6A3A', outline: false });
+      return;
+    }
     if (!st || st.mode === 'vs' || st.mode === 'endless') {
       if (st && st.mode === 'endless') UI.text(ctx, 'รางวัล: ทอง 80/Wave + ทองจากซอมบี้ + เพชร 10 ทุก 5 Wave', x + w / 2, y + 40, { size: 20, color: '#6B3F1C', outline: false });
       return;

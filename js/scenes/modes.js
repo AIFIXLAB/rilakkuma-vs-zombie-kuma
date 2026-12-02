@@ -29,7 +29,8 @@
           for (let s = 0; s < 3; s++) A.drawFit(ctx, rec && rec.stars[s] ? 'UI_ICON_STAR' : 'UI_ICON_STAR_BRONZE', r.x + 130 + s * 44, r.y + 212, 40, 40);
           UI.btn(ctx, { x: r.x + 60, y: r.y + 228 + 10, w: r.w - 120, h: 56, label: open ? 'เล่น' : `ปลดล็อก Town ${i + 1}`, color: open ? 'green' : 'gray', forcePill: true, disabled: !open, size: 22 }, () => Scenes.prebattle(id));
         });
-        UI.text(ctx, 'P2 ใช้ทีมชุดถัดไป (ทีม ' + ((sd.teams.active + 1) % 5 + 1) + ') ถ้ามีสมาชิก ไม่งั้นใช้ทีมเดียวกัน', 836, 900, { size: 20, color: '#fff' });
+        UI.btn(ctx, { x: 1190, y: 862, w: 440, h: 70, label: 'CO-OP ไม่รู้จบ ♾ (เครื่องเดียว)', color: 'yellow', forcePill: true, size: 22 }, () => Scenes.prebattle('CO-ENDLESS'));
+        UI.text(ctx, 'P2 ใช้ทีมชุดถัดไป (ทีม ' + ((sd.teams.active + 1) % 5 + 1) + ') ถ้ามีสมาชิก ไม่งั้นใช้ทีมเดียวกัน', 600, 900, { size: 20, color: '#fff' });
       } else if (this.tab === 2) {
         D.challenges.forEach((id, i) => {
           const st = D.stages[id], rec = sd.stages[id], r = R(40 + (i % 5) * 322, 210 + Math.floor(i / 5) * 345, 308, 330);
