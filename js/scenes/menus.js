@@ -318,9 +318,13 @@
         ['low', 'medium', 'high'].forEach((q, i) => UI.btn(ctx, { x: cx + i * 180, y: b.y + 120, w: 170, h: 56, label: { low: 'ประหยัด', medium: 'กลาง', high: 'สูง' }[q], color: s.graphics === q ? 'pink' : 'gray', forcePill: true, size: 22 }, () => { s.graphics = q; RK.Save.save('settings'); E.resize(); }));
         row('ความเร็วเกมเริ่มต้น', b.y + 210);
         [1, 2].forEach((v, i) => UI.btn(ctx, { x: cx + i * 180, y: b.y + 230, w: 170, h: 56, label: '×' + v, color: s.battleSpeed === v ? 'pink' : 'gray', forcePill: true, size: 22 }, () => { s.battleSpeed = v; RK.Save.save('settings'); }));
-        row('ภาษา: ไทย (เมนูทั้งหมดเป็นภาษาไทย)', b.y + 320);
-        row('การแจ้งเตือน: เว็บแอปบน iPad ยังไม่รองรับ', b.y + 360);
-        row(`บัญชี: ${RK.Save.data.profile.playerId} (เก็บในเครื่องนี้)`, b.y + 400);
+        // big bright mouse cursor (js/core/cursor.js) — for playing with a mouse on PC/Mac
+        row('เคอร์เซอร์เมาส์ (ขนาด / สี)', b.y + 312);
+        [['normal', 'ปกติ'], ['big', 'ใหญ่'], ['huge', 'ใหญ่มาก']].forEach(([v, l], i) => UI.btn(ctx, { x: cx + i * 150, y: b.y + 330, w: 140, h: 52, label: l, color: (s.cursorSize || 'big') === v ? 'pink' : 'gray', forcePill: true, size: 22 }, () => { s.cursorSize = v; RK.Save.save('settings'); }));
+        Object.entries(RK.Cursor.COLORS).forEach(([k, col], i) => { const r = R(cx + 460 + i * 52, b.y + 333, 44, 44), on = (s.cursorColor || 'yellow') === k;
+          ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(r.x + 22, r.y + 22, on ? 24 : 20, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(r.x + 22, r.y + 22, on ? 19 : 16, 0, Math.PI * 2); ctx.fill();
+          if (on) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); } UI.area(r, () => { s.cursorColor = k; if (!s.cursorSize || s.cursorSize === 'normal') s.cursorSize = 'big'; RK.Save.save('settings'); }); });
+        row(`บัญชี: ${RK.Save.data.profile.playerId} (เก็บในเครื่องนี้) · ภาษาไทย`, b.y + 410);
         UI.btn(ctx, { x: cx, y: b.y + 430, w: 180, h: 60, label: 'บันทึกเลย', color: 'green', forcePill: true, size: 22 }, () => { if (RK.Save.save('manual')) UI.toast('บันทึกแล้ว'); });
         UI.btn(ctx, { x: cx + 190, y: b.y + 430, w: 200, h: 60, label: 'ส่งออกเซฟ', color: 'blue', forcePill: true, size: 22 }, () => Scenes.exportSave());
         UI.btn(ctx, { x: cx + 400, y: b.y + 430, w: 200, h: 60, label: 'นำเข้าเซฟ', color: 'blue', forcePill: true, size: 22 }, () => Scenes.importSave());

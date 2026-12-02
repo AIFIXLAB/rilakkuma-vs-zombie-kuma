@@ -19,6 +19,7 @@
       cv.addEventListener('pointermove', e => { this._pointer(e, 'move'); }, opts);
       window.addEventListener('pointerup', e => { this._pointer(e, 'up'); }, opts);
       cv.addEventListener('contextmenu', e => e.preventDefault());
+      cv.addEventListener('pointerleave', () => { this.pointer.inside = false; });
       document.addEventListener('visibilitychange', () => {
         if (document.hidden && this.scene && this.scene.onHide) this.scene.onHide(); // Auto Pause
       });
@@ -49,6 +50,7 @@
     _pointer(e, type) {
       const p = this.toLogical(e);
       this.pointer.x = p.x; this.pointer.y = p.y;
+      this.pointer.type = e.pointerType || 'mouse'; this.pointer.inside = true;
       if (type === 'down') { this.pointer.down = true; RK.Audio.unlock(); }
       if (type === 'up') this.pointer.down = false;
       if (!this.scene) return;
@@ -100,6 +102,7 @@
       RK.UI.beginFrame();
       if (this.scene && this.scene.render) this.scene.render(ctx);
       RK.UI.render(ctx);
+      if (RK.Cursor) { RK.Cursor.apply(); RK.Cursor.drawOverlay(ctx); }   // big bright mouse cursor (settings)
     }
   };
 
