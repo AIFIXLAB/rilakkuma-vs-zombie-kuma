@@ -12,7 +12,7 @@
       const sd = RK.Save.data, deck = RK.Save.deck.filter(id => RK.Save.isOwned(id) && D.characters[id]);
       const ids = ['FACTORY'].concat(deck.filter(i => i !== 'FACTORY')).slice(0, D.maxDeck + 1);
       return { v: VERSION(), name: sd.profile.name, level: sd.profile.level, avatar: sd.profile.avatar, power: RK.Prog.teamPower(deck),
-        cards: ids.map(id => JSON.parse(JSON.stringify(RK.Prog.stats(id)))),
+        cards: ids.map(id => { const c = JSON.parse(JSON.stringify(RK.Prog.stats(id))); delete c.description; delete c.branches; delete c.passive; delete c.name; if (c.skill) delete c.skill.desc; return c; }),
         zdeck: Object.keys(sd.zombies.owned).filter(id => D.vsZombies[id]).slice(0, 8), traps: Object.assign({}, sd.traps) };
     },
     inBattle() { return E.scene === RK.Battle && RK.Battle.net && !RK.Battle.net.closed; },

@@ -43,27 +43,44 @@
     receive(m) {
       if (!m || typeof m !== 'object') return;
       this.lastRx = performance.now();
+      if (m.t === '__c') {   // a chunk of a big message (see send): reassemble, then handle the whole message
+        const b = this._chunks[m.id] || (this._chunks[m.id] = []); b[m.i] = m.s;
+        if (b.filter(x => x != null).length === m.n) { delete this._chunks[m.id]; let whole; try { whole = JSON.parse(b.join('')); } catch (e) { return console.warn('bad chunked message'); } this.receive(whole); }
+        return;
+      }
       if (m.t === 'ping') return;
       if (m.t === '__bye') return this._lost();
       if (m.t === 'full') { this.close(); return this.emit('error', 'ห้องนี้มีผู้เล่นครบ 2 คนแล้ว'); }
       if (m.t === 'turn') return RK.Lockstep.receive(m);
       if (RK.Online && RK.Online.onMsg) RK.Online.onMsg(m);
     },
+    // Big messages (team data at match start ≈ 20 KB) are split into 8 KB chunks: some browser pairs (e.g. Safari ↔
+    // Chrome) fail to deliver single WebRTC messages above ~16 KB, which froze the match at "waiting for the other device".
+    CHUNK: 8000, _chunks: {}, _cid: 0,
     send(m) {
       try {
-        if (this.bc) this.bc.postMessage({ from: this.role, m });
-        else if (this.conn && this.conn.open) this.conn.send(m);
+        const raw = JSON.stringify(m);
+        if (raw.length > this.CHUNK) {
+          const id = Date.now().toString(36) + '-' + (this._cid++), n = Math.ceil(raw.length / this.CHUNK);
+          for (let i = 0; i < n; i++) this._send1({ t: '__c', id, i, n, s: raw.slice(i * this.CHUNK, (i + 1) * this.CHUNK) });
+          return;
+        }
+        this._send1(m);
       } catch (e) { console.warn('send failed', e); }
     },
-    _heartbeat() {
-      clearInterval(this._hb); this.lastRx = performance.now();
-      this._hb = setInterval(() => {
-        if (this.state !== 'connected') return;
-        this.send({ t: 'ping' });
-        if (performance.now() - this.lastRx > 12000) { this._lost(); }
-      }, 2000);
+    _send1(m) {
+      if (this.bc) this.bc.postMessage({ from: this.role, m });
+      else if (this.conn && this.conn.open) this.conn.send(m);
     },
-    _lost() { if (this.state === 'closed' || this.state === 'idle') return; this.state = 'closed'; clearInterval(this._hb); this.emit('closed'); },
+    // heartbeat runs on the engine's worker ticker, so it keeps going while the tab is hidden / the phone screen is off
+    LOST_MS: 20000, _lastPing: 0,
+    _heartbeat() { this.lastRx = performance.now(); this._lastPing = 0; },
+    _beat(now) {
+      if (this.state !== 'connected') return;
+      if (now - this._lastPing > 1500) { this._lastPing = now; this._send1({ t: 'ping' }); }
+      if (now - this.lastRx > this.LOST_MS) this._lost();
+    },
+    _lost() { if (this.state === 'closed' || this.state === 'idle') return; this.state = 'closed'; this.emit('closed'); },
 
     // ---------------- host: create a room ----------------
     async host() {
@@ -134,7 +151,7 @@
     },
 
     close() {
-      clearInterval(this._hb);
+      this._chunks = {};
       if (this.state === 'connected') this.send({ t: '__bye' });
       try { if (this.conn) this.conn.close(); } catch (e) { }
       try { if (this.peer) this.peer.destroy(); } catch (e) { }
@@ -142,5 +159,6 @@
       this.conn = null; this.peer = null; this.bc = null; this.state = 'idle'; this.code = null;
     }
   };
-  window.addEventListener('pagehide', () => { if (Net.state === 'connected') Net.send({ t: '__bye' }); });
+  RK.Ticker.add(now => Net._beat(now));
+  window.addEventListener('pagehide', e => { if (!e.persisted && Net.state === 'connected') Net.send({ t: '__bye' }); });   // real close only, not app switching
 })();

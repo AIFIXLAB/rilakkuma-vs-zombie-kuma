@@ -197,7 +197,13 @@
         const names = b.args.names || [], who = b.mode === 'vs' ? (b.net.side === 'bear' ? 'คุณ: ฝั่งหมี' : 'คุณ: ฝั่งซอมบี้') : (b.localPid === 0 ? 'คุณ: P1' : 'คุณ: P2');
         UI.box(ctx, W() / 2 - 230, 104, 460, 40, 'rgba(36,119,184,0.85)', null, 20);
         UI.text(ctx, `ออนไลน์ · ${who} · ${names.join(' + ')}`, W() / 2, 124, { size: 19, maxW: 440 });
-        if (b.netWait > 0.5) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, 300, W(), 200); UI.text(ctx, `รอข้อมูลจากอีกเครื่อง… ${Math.floor(b.netWait)} วิ`, W() / 2, 400, { size: 44 }); }
+        if (b.netWait > 0.6) {
+          ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 290, W(), 260);
+          UI.text(ctx, `รอข้อมูลจากอีกเครื่อง… ${Math.floor(b.netWait)} วิ`, W() / 2, 360, { size: 44 });
+          const alive = RK.Net.state === 'connected' && performance.now() - RK.Net.lastRx < 5000;
+          UI.text(ctx, alive ? 'ยังเชื่อมต่ออยู่ — อีกเครื่องอาจพับจอ/สลับแอป/เน็ตช้า เกมจะเล่นต่อเองเมื่อกลับมา' : 'สัญญาณจากอีกเครื่องเงียบไป… กำลังรอ', W() / 2, 420, { size: 24, color: alive ? '#BFF5BF' : '#FFC9C9' });
+          if (b.netWait > 8) { const lb = { x: W() / 2 - 160, y: 452, w: 320, h: 76, label: 'ออกจากห้อง', color: 'red', forcePill: true, size: 26 }; UI.button(ctx, lb); (b._hud = b._hud || []).push({ r: lb, fn: () => b.net.leave() }); }
+        }
       }
       if (b.tutorialStep >= 0 && b.tutorialStep < 3 && b.state === 'play') View.drawTutorial(b, ctx);
       if (b.result) View.drawResult(b, ctx);
@@ -379,7 +385,8 @@
       UI.button(ctx, Object.assign({ label: 'II', color: 'yellow', size: 38, forcePill: true }, pa));
       View.hudBtn(b, sp, () => { b.speed = b.speed === 1 ? 2 : 1; RK.Save.data.settings.battleSpeed = b.speed; RK.Save.saveSoon('speed'); });
       View.hudBtn(b, pa, () => b.openPause());
-      if (b.mode === 'coop') { UI.text(ctx, 'P1', 30, 765, { size: 22, color: '#7FD7FF' }); UI.text(ctx, 'P2', 860, 765, { size: 22, color: '#FF9B9B' }); UI.text(ctx, 'โดนัทใช้ร่วมกัน', 836, 140, { size: 20 }); }
+      if (b.mode === 'coop' && b.net) UI.text(ctx, b.localPid ? 'P2' : 'P1', 30, 765, { size: 22, color: b.localPid ? '#FF9B9B' : '#7FD7FF' });
+      else if (b.mode === 'coop') { UI.text(ctx, 'P1', 30, 765, { size: 22, color: '#7FD7FF' }); UI.text(ctx, 'P2', 860, 765, { size: 22, color: '#FF9B9B' }); UI.text(ctx, 'โดนัทใช้ร่วมกัน', 836, 140, { size: 20 }); }
     },
     drawVSHud(b, ctx) {
       const v = b.vs;

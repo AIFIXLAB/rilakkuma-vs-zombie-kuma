@@ -26,6 +26,27 @@
       this._last = performance.now();
       this._acc = 0;
       requestAnimationFrame(t => this._frame(t));
+      this._startTicker();
+    },
+    // Browsers stop requestAnimationFrame in hidden tabs / when a phone screen locks or the app is switched, and
+    // throttle setInterval there. Online play must keep running (the other device waits for our turns), so a tiny
+    // Web Worker ticks every 50 ms (worker timers are not throttled like page timers) and, while the page is hidden
+    // and online play is active, advances the game by the real elapsed time. Also drives RK.Ticker listeners.
+    _startTicker() {
+      const fire = () => {
+        const now = performance.now();
+        for (const f of RK.Ticker.fns) { try { f(now); } catch (e) { console.error(e); } }
+        // not only document.hidden: browsers also stop drawing occluded/minimised windows without reporting 'hidden'
+        if ((document.hidden || now - (this._frameAt || 0) > 200) && !this.manualStepping && RK.Net && RK.Net.state === 'connected') {
+          const dt = Math.min(2, (now - this._last) / 1000);
+          if (dt > 0.04) { this._last = now; this.realTime += dt; this.step(dt); }
+        }
+      };
+      try {
+        const src = 'setInterval(function(){postMessage(0)},50);';
+        const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+        w.onmessage = fire; this._worker = w;
+      } catch (e) { setInterval(fire, 50); }   // no Worker support: page timer (throttled in background, but still works)
     },
 
     resize() {
@@ -87,8 +108,9 @@
     },
 
     _frame(t) {
-      const dt = Math.min(0.1, (t - this._last) / 1000);
-      this._last = t; this.realTime += dt;
+      // online: never drop time (both devices must simulate the same amount); offline: clamp long hitches
+      const dt = Math.min(RK.Battle && this.scene === RK.Battle && RK.Battle.net ? 1 : 0.1, Math.max(0, (t - this._last) / 1000));
+      this._last = t; this.realTime += dt; this._frameAt = performance.now();
       if (!this.manualStepping) this.step(dt);
       this.render();
       requestAnimationFrame(tt => this._frame(tt));
@@ -105,6 +127,8 @@
       if (RK.Cursor) { RK.Cursor.apply(); RK.Cursor.drawOverlay(ctx); }   // big bright mouse cursor (settings)
     }
   };
+
+  RK.Ticker = { fns: [], add(f) { this.fns.push(f); } };
 
   // Deterministic RNG (mulberry32) so test runs are reproducible
   RK.RNG = {

@@ -49,12 +49,31 @@
       }
     },
     // ---- called by Battle.update once per fixed step ----
+    // called by Battle.update once per fixed step. If this device has fallen behind (it was hidden, or its frames
+    // hitched), it runs extra steps — up to 5× speed — until it is back in step with the other device.
+    // Short waits for a packet still in flight would otherwise be lost time, slowing BOTH devices below real time;
+    // that time is kept as `debt` (max 0.5 s — a long wait must not fast-forward the game) and repaid with extra steps.
     tick(dt) {
-      const b = this.b;
       if (this.closed) return;
+      if (!this.one(dt)) { this.debt = Math.min(0.5, (this.debt || 0) + dt); return; }
+      for (let extra = 0; extra < 4 && !this.b.result && (this.behind() || this.debt > 0); extra++) {
+        if (!this.one(dt)) break;
+        if (this.debt > 0) this.debt = Math.max(0, this.debt - dt);
+      }
+    },
+    behind() { let max = -1; for (const k in this.remote) if (+k > max) max = +k; return max > this.turn + DELAY + 1; },
+    one(dt) {
+      const b = this.b;
+      if (this.closed || b.result) return false;
       if (this.step % TURN === 0) {
         const k = this.step / TURN;
-        if (!(k in this.remote)) { this.stall += dt; b.netWait = this.stall; if (this.stall > 25) this.lost('ไม่ได้รับข้อมูลจากอีกเครื่องนานเกินไป'); return; }
+        if (!(k in this.remote)) {
+          // waiting for the other device. Only give up when the connection itself is dead (no packets/pings for 20 s):
+          // a phone with its screen off or a slow network just makes us wait (the other side keeps sending pings)
+          this.stall += dt; b.netWait = this.stall;
+          if (RK.Net.state !== 'connected') this.lost('การเชื่อมต่อกับอีกเครื่องขาด');
+          return false;
+        }
         this.stall = 0; b.netWait = 0;
         const kk = k + DELAY, pkt = { t: 'turn', mid: this.matchId, k: kk, c: this.pending };
         this.mine[kk] = this.pending; this.pending = [];
@@ -71,6 +90,7 @@
         this.turn = k;
       }
       b.stepCore(dt); this.step++;
+      return true;
     },
     hash() {
       const b = this.b; let h = 17;
