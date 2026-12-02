@@ -80,9 +80,23 @@
     power(c) { const dps = c.attackSpeed ? c.atk / c.attackSpeed : 0; return Math.round(c.hp / 8 + dps * 12 + (c.def || 0) * 6 + (c.support ? 60 : 0) + (c.isFactory ? 40 : 0)); },
     teamPower(ids) { return ids.reduce((s, id) => s + (RK.Save.isOwned(id) ? Prog.stats(id).power : 0), 0); },
     // ---- checks & actions ----
+    // exactly what is missing: [{ key, need, have, short }] — 'frag' = this character's fragments
+    missing(cost, id) {
+      const sd = RK.Save.data, out = [];
+      for (const k in cost) {
+        const need = cost[k]; if (!need) continue;
+        const key = k === 'frag' ? 'fragments' : k;
+        const have = k === 'frag' ? (id ? sd.characters.fragments[id] || 0 : need) : (k === 'gold' || k === 'gems') ? sd.cur[k] : (sd.mats[k] || 0);
+        if (have < need) out.push({ key, need, have, short: need - have });
+      }
+      return out;
+    },
+    itemName(k) { return k === 'gold' ? 'ทอง' : k === 'gems' ? 'เพชร' : k === 'fragments' ? 'เศษตัวละคร' : (RK.Data.materials[k] || {}).name || k; },
+    // true when affordable, otherwise e.g. "ขาด คุกกี้หมี 12 · น้ำผึ้งคุมะ 3"
+    lack(cost, id) { const m = Prog.missing(cost, id); return m.length ? 'ขาด ' + m.map(x => `${Prog.itemName(x.key)} ${x.short.toLocaleString()}`).join(' · ') : true; },
     has(cost) { const sd = RK.Save.data; for (const k in cost) { if (!cost[k]) continue; if (k === 'frag') continue; if (k === 'gold' || k === 'gems') { if (sd.cur[k] < cost[k]) return false; } else if ((sd.mats[k] || 0) < cost[k]) return false; } return true; },
     pay(cost) { const sd = RK.Save.data; for (const k in cost) { if (!cost[k] || k === 'frag') continue; if (k === 'gold' || k === 'gems') sd.cur[k] -= cost[k]; else sd.mats[k] -= cost[k]; } },
-    canLevel(id) { const r = Prog.rec(id); if (r.level >= Prog.maxLevel(r.star)) return 'ถึงเลเวลสูงสุดของดาวนี้แล้ว — ต้อง Star Evolution'; return Prog.has(Prog.levelCost(r.level)) ? true : 'วัสดุ/ทองไม่พอ'; },
+    canLevel(id) { const r = Prog.rec(id); if (r.level >= Prog.maxLevel(r.star)) return 'ถึงเลเวลสูงสุดของดาวนี้แล้ว — ต้อง Star Evolution'; return Prog.lack(Prog.levelCost(r.level)); },
     // multi-level upgrade: cost of going up n levels from the current one (capped at the star's max level)
     levelPlan(id, n) {
       const r = Prog.rec(id), cap = Prog.maxLevel(r.star), steps = Math.max(0, Math.min(n, cap - r.level)), cost = {};
@@ -94,20 +108,20 @@
       while (r.level + n < cap && Prog.has(Prog.levelPlan(id, n + 1).cost)) n++;
       return n;
     },
-    canLevels(id, n) { const r = Prog.rec(id); if (r.level >= Prog.maxLevel(r.star)) return Prog.canLevel(id); return Prog.has(Prog.levelPlan(id, Math.max(1, n)).cost) ? true : 'วัสดุ/ทองไม่พอ'; },
+    canLevels(id, n) { const r = Prog.rec(id); if (r.level >= Prog.maxLevel(r.star)) return Prog.canLevel(id); return Prog.lack(Prog.levelPlan(id, Math.max(1, n)).cost); },
     doLevels(id, n) { if (Prog.canLevels(id, n) !== true) return 0; const steps = Prog.levelPlan(id, n).steps; let k = 0; for (let i = 0; i < steps; i++) if (Prog.doLevel(id)) k++; return k; },
     doLevel(id) { if (Prog.canLevel(id) !== true) return false; const r = Prog.rec(id); Prog.pay(Prog.levelCost(r.level)); r.level++; Prog.done('level'); return true; },
     canStar(id) {
       const r = Prog.rec(id); if (r.star >= Prog.MAX_STAR) return 'ดาวสูงสุดแล้ว';
       const c = Prog.starCost(r.star), f = RK.Save.data.characters.fragments[id] || 0;
-      if (f < c.frag) return `เศษตัวละครไม่พอ (${f}/${c.frag})`; return Prog.has(c) ? true : 'ทอง/คริสตัลไม่พอ';
+      return Prog.lack(c, id);
     },
     doStar(id) { if (Prog.canStar(id) !== true) return false; const r = Prog.rec(id), c = Prog.starCost(r.star); Prog.pay(c); RK.Save.data.characters.fragments[id] -= c.frag; r.star++; Prog.done('star'); return true; },
-    canSkill(id) { const r = Prog.rec(id); if (r.skill >= Prog.MAX_SKILL) return 'สกิลสูงสุดแล้ว'; if (r.skill >= r.star + 1) return `ต้องมีดาว ${r.skill} ขึ้นไป`; return Prog.has(Prog.skillCost(r.skill)) ? true : 'ทอง/ตำราไม่พอ'; },
+    canSkill(id) { const r = Prog.rec(id); if (r.skill >= Prog.MAX_SKILL) return 'สกิลสูงสุดแล้ว'; if (r.skill >= r.star + 1) return `ต้องมีดาว ${r.skill} ขึ้นไป`; return Prog.lack(Prog.skillCost(r.skill)); },
     doSkill(id) { if (Prog.canSkill(id) !== true) return false; const r = Prog.rec(id); Prog.pay(Prog.skillCost(r.skill)); r.skill++; Prog.done('skill'); return true; },
-    canBranch(id, b) { const r = Prog.rec(id); if (r.star < 3) return 'ปลดล็อกสายอัปเกรดที่ดาว 3'; if (r.branch === b) return 'ใช้สายนี้อยู่แล้ว'; return Prog.has(Prog.branchCost()) ? true : 'ทอง/เหล็กไม่พอ'; },
+    canBranch(id, b) { const r = Prog.rec(id); if (r.star < 3) return 'ปลดล็อกสายอัปเกรดที่ดาว 3'; if (r.branch === b) return 'ใช้สายนี้อยู่แล้ว'; return Prog.lack(Prog.branchCost()); },
     doBranch(id, b) { if (Prog.canBranch(id, b) !== true) return false; Prog.pay(Prog.branchCost()); Prog.rec(id).branch = b; Prog.done('branch'); return true; },
-    canAwaken(id) { const r = Prog.rec(id); if (r.awakened) return 'Awakening แล้ว'; if (r.star < 6 || r.level < Prog.maxLevel(6)) return 'ต้องดาว 6 และเลเวลสูงสุด (40)'; return Prog.has(Prog.awakenCost()) ? true : 'วัสดุไม่พอ'; },
+    canAwaken(id) { const r = Prog.rec(id); if (r.awakened) return 'Awakening แล้ว'; if (r.star < 6 || r.level < Prog.maxLevel(6)) return 'ต้องดาว 6 และเลเวลสูงสุด (40)'; return Prog.lack(Prog.awakenCost()); },
     doAwaken(id) { if (Prog.canAwaken(id) !== true) return false; Prog.pay(Prog.awakenCost()); Prog.rec(id).awakened = true; RK.Ev.emit('awakened', 1); Prog.done('awaken'); return true; },
     equip(id, eq) {
       const sd = RK.Save.data, r = Prog.rec(id);

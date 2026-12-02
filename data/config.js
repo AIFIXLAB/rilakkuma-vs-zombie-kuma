@@ -3,7 +3,7 @@ window.RK = window.RK || {};
 RK.Data = RK.Data || {};
 
 RK.Data.config = {
-  version: '1.2.1',
+  version: '1.2.2',
   saveVersion: 2,
   screen: { width: 1672, height: 941 },       // logical resolution (matches the battlefield art)
   // Online play (js/net/net.js). STUN lets most home Wi-Fi connect directly. Some mobile/carrier networks block direct

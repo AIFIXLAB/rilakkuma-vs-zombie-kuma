@@ -66,11 +66,46 @@
 
   // ---------------- Character detail + upgrade menu ----------------
   const UTABS = ['Level Up', 'Star', 'Skill', 'Upgrade Mode', 'Awakening', 'Equipment', 'Costume'];
+  // ===== "ของไม่พอ" window: exactly what is missing, how many, and where to get it (buy the exact amount in one tap) =====
+  Scenes.lackModal = function (cost, id, what) {
+    const P = RK.Prog, list = P.missing(cost, id);
+    if (!list.length) return UI.toast('ของครบแล้ว อัปเกรดได้เลย');
+    const shopItem = k => {   // which shop pack sells this item
+      if (k === 'gold') return Object.assign({ key: 'donut5' }, D.shop.donut.items.find(i => i.type === 'currency' && i.id === 'gold'));
+      const i = D.shop.material.items.findIndex(i => i.type === 'material' && i.id === k);
+      return i >= 0 ? Object.assign({ key: 'material' + i }, D.shop.material.items[i]) : null;
+    };
+    const farmFor = k => k === 'gold' ? 'GOLD' : k === 'gems' ? 'GEM' : k === 'fragments' ? 'EXP' : 'MAT';
+    UI.openModal({ title: 'ของไม่พอ — ขาดอะไรบ้าง', w: 1180, h: 190 + list.length * 118 + 110, customButtons: true, draw(ctx, b) {
+      UI.text(ctx, what || 'สำหรับการอัปเกรดนี้', b.x + b.w / 2, b.y + 78, { size: 22, color: '#9A6A3A', outline: false });
+      P.missing(cost, id).forEach((m, i) => {   // recomputed every frame → updates right after buying
+        const y = b.y + 108 + i * 118, it = shopItem(m.key);
+        UI.box(ctx, b.x + 30, y, b.w - 60, 106, '#FFF9EE', '#E6C48F', 16);
+        UI.item(ctx, m.key === 'fragments' ? 'FRAG_' + id : m.key, m.need, b.x + 44, y + 8, 90);
+        UI.text(ctx, P.itemName(m.key), b.x + 150, y + 30, { size: 26, align: 'left', color: '#6B3F1C', outline: false });
+        UI.text(ctx, `มี ${m.have.toLocaleString()} / ต้องใช้ ${m.need.toLocaleString()}`, b.x + 150, y + 74, { size: 20, align: 'left', color: '#9A6A3A', outline: false });
+        UI.text(ctx, `ขาด ${m.short.toLocaleString()}`, b.x + 560, y + 53, { size: 34, color: '#E53935' });
+        if (it) {
+          const packs = Math.ceil(m.short / it.qty), price = packs * it.price, curName = RK.Eco.info(it.cur).name;
+          UI.btn(ctx, { x: b.x + 690, y: y + 18, w: 250, h: 70, label: `ซื้อ ×${packs * it.qty}`, color: 'yellow', forcePill: true, size: 22 }, () => Scenes.confirmBuy(it, null, packs));
+          UI.text(ctx, `${price.toLocaleString()} ${curName}`, b.x + 815, y + 98, { size: 15, color: '#B05050', outline: false });
+        } else if (m.key === 'fragments') UI.btn(ctx, { x: b.x + 690, y: y + 18, w: 250, h: 70, label: 'ร้านตัวละคร', color: 'yellow', forcePill: true, size: 22 }, () => { UI.closeModal(); E.setScene(Scenes.shop, { tab: 1 }); });
+        UI.btn(ctx, { x: b.x + 955, y: y + 18, w: 180, h: 70, label: 'ไปหาในด่าน', color: 'green', forcePill: true, size: 20 }, () => { UI.closeModal(); E.setScene(Scenes.farm, { farm: farmFor(m.key) }); });
+      });
+      if (!P.missing(cost, id).length) UI.text(ctx, '✓ ของครบแล้ว — ปิดหน้านี้แล้วกดอัปเกรดได้เลย', b.x + b.w / 2, b.y + 160, { size: 28, color: '#3E9A2B', outline: false });
+      UI.modal._btns = [{ label: 'ปิด', color: 'green', forcePill: true, x: b.x + b.w / 2 - 130, y: b.y + b.h - 96, w: 260, h: 76, size: 28 }];
+    } });
+  };
   Scenes.detail = Scenes.make({
     // one tap: as many levels / stars / skill levels as your gold, materials and fragments allow — shown before anything is spent
     maxAll(id) {
       const P = RK.Prog, plan = P.maxPlan(id), b = plan.before, a = plan.after;
-      if (!plan.steps) return UI.toast(P.canLevel(id) === true || P.canStar(id) === true ? 'ทอง/วัสดุไม่พอ' : 'อัปได้สูงสุดแล้ว (ต้องใช้เศษ/วัสดุเพิ่ม)');
+      if (!plan.steps) {
+        const r = P.rec(id), atCap = r.level >= P.maxLevel(r.star);
+        if (!atCap) return Scenes.lackModal(P.levelCost(r.level), id, 'อัปเลเวลถัดไป');
+        if (r.star < 6) return Scenes.lackModal(P.starCost(r.star), id, `Star Evolution ★${r.star} → ★${r.star + 1}`);
+        return UI.toast('อัปสูงสุดแล้ว');
+      }
       const st0 = P.stats(id, b), st1 = P.stats(id, a);
       this.confirm(`อัปเกรด MAX: Lv.${b.level}→${a.level}  ★${b.star}→${a.star}  Skill ${b.skill}→${a.skill}`, this.statRows(st0), this.statRows(st1), plan.cost, () => P.doMax(id) > 0);
     },
@@ -123,7 +158,11 @@
       }
       for (let i = 0; i < UTABS.length; i++) UI.btn(ctx, { x: 1110 + (i % 4) * 132, y: 140 + Math.floor(i / 4) * 66, w: 126, h: 58, label: UTABS[i], color: this.tab === i ? 'pink' : 'gray', forcePill: true, size: 17 }, () => { this.tab = i; this.cpage = 0; });
       const X = 1120, Y = 290, Wd = 500, fmt = s => s.map(r => `${r[0]} ${r[1]}`).join(' · ');
-      const actBtn = (label, ok, fn) => UI.btn(ctx, { x: X + 80, y: 790, w: 340, h: 90, label, color: 'green', forcePill: label !== 'อัปเกรด', disabled: ok !== true, why: ok }, fn);
+      const short = ok => typeof ok === 'string' && ok.startsWith('ขาด ');
+      const actBtn = (label, ok, fn, cost) => {
+        UI.btn(ctx, { x: X + 80, y: 790, w: 340, h: 90, label, color: 'green', forcePill: label !== 'อัปเกรด', disabled: ok !== true, why: ok, tapDisabled: short(ok) }, short(ok) ? () => Scenes.lackModal(cost, id) : fn);
+        if (short(ok)) UI.text(ctx, ok + '  (แตะปุ่มเพื่อดู/ซื้อ)', X + Wd / 2, 772, { size: 17, color: '#D33', outline: false, maxW: Wd - 10 });
+      };
       if (this.tab === 0) {
         // choose how many levels to buy at once: +1 / +5 / +10 / MAX (as many as you can afford)
         const cap = P.maxLevel(rec.star), afford = P.maxAffordableLevels(id), opts = [[1, '+1'], [5, '+5'], [10, '+10'], [-1, 'MAX']];
@@ -135,8 +174,8 @@
         UI.text(ctx, `ทอง/วัสดุตอนนี้พออัปได้อีก ${afford} เลเวล`, X + Wd / 2, Y + 116, { size: 17, color: afford ? '#3E9A2B' : '#D33', outline: false });
         this.statRows(st).forEach((r, i) => UI.text(ctx, `${r[0]}  ${r[1]}  →  ${this.statRows(after)[i][1]}`, X + Wd / 2, Y + 152 + i * 36, { size: 22, color: '#3E9A2B', outline: false }));
         UI.text(ctx, `วัสดุที่ต้องใช้ (${n} เลเวล)`, X + Wd / 2, Y + 298, { size: 20, color: '#9A6A3A', outline: false });
-        Object.keys(cost).filter(k => cost[k]).forEach((k, i) => { UI.item(ctx, k, cost[k], X + 60 + i * 130, Y + 318, 110); const have = k === 'gold' ? sd.cur.gold : sd.mats[k] || 0; UI.text(ctx, `มี ${RK.Eco.fmt(have)}`, X + 115 + i * 130, Y + 448, { size: 17, color: have >= cost[k] ? '#3E9A2B' : '#D33', outline: false }); });
-        actBtn(n > 1 ? `อัปเกรด +${n}` : 'อัปเกรด', ok, () => this.confirm(`Level Up ×${n} (Lv.${rec.level} → ${rec.level + n})`, this.statRows(st), this.statRows(after), cost, () => P.doLevels(id, n) > 0));
+        Object.keys(cost).filter(k => cost[k]).forEach((k, i) => { UI.item(ctx, k, cost[k], X + 60 + i * 130, Y + 318, 110); const have = k === 'gold' ? sd.cur.gold : sd.mats[k] || 0; UI.text(ctx, have >= cost[k] ? `มี ${RK.Eco.fmt(have)}` : `ขาด ${RK.Eco.fmt(cost[k] - have)}`, X + 115 + i * 130, Y + 448, { size: 17, color: have >= cost[k] ? '#3E9A2B' : '#D33', outline: false }); });
+        actBtn(n > 1 ? `อัปเกรด +${n}` : 'อัปเกรด', ok, () => this.confirm(`Level Up ×${n} (Lv.${rec.level} → ${rec.level + n})`, this.statRows(st), this.statRows(after), cost, () => P.doLevels(id, n) > 0), cost);
       } else if (this.tab === 1) {
         const ok = P.canStar(id), cost = rec.star < 6 ? P.starCost(rec.star) : {}, after = P.stats(id, Object.assign({}, rec, { star: Math.min(6, rec.star + 1) }));
         UI.text(ctx, `Star Evolution ★${rec.star} → ★${Math.min(6, rec.star + 1)}`, X + Wd / 2, Y + 20, { size: 26, color: '#6B3F1C', outline: false });
@@ -145,14 +184,14 @@
         Scenes.progressBar(ctx, X + 40, Y + 110, Wd - 80, 34, cost.frag ? f / cost.frag : 1, '#B98BF2'); UI.text(ctx, `เศษ ${f}/${cost.frag || '-'}`, X + Wd / 2, Y + 127, { size: 20 });
         UI.text(ctx, 'ใช้: ' + Scenes.costText(cost), X + Wd / 2, Y + 190, { size: 20, color: '#B05050', outline: false, maxW: Wd - 20 });
         UI.text(ctx, 'หาเศษได้จาก: ผ่านด่าน, กาชา (ตัวซ้ำ), ร้านตัวละคร', X + Wd / 2, Y + 240, { size: 18, color: '#9A6A3A', outline: false });
-        actBtn('วิวัฒนาการ ★', ok, () => this.confirm('Star Evolution', this.statRows(st), this.statRows(after), cost, () => P.doStar(id)));
+        actBtn('วิวัฒนาการ ★', ok, () => this.confirm('Star Evolution', this.statRows(st), this.statRows(after), cost, () => P.doStar(id)), cost);
       } else if (this.tab === 2) {
         const ok = P.canSkill(id), cost = P.skillCost(rec.skill);
         UI.text(ctx, `${c.skill.name}  Lv.${rec.skill} → ${Math.min(5, rec.skill + 1)}`, X + Wd / 2, Y + 20, { size: 26, color: '#6B3F1C', outline: false });
         UI.para(ctx, c.skill.desc + ' และ ATK +5% ต่อเลเวลสกิล', X + 20, Y + 70, Wd - 40, { size: 20 });
         for (let s = 1; s <= 5; s++) A.drawFit(ctx, s <= rec.skill ? 'UI_ICON_STAR' : 'UI_ICON_STAR_BRONZE', X + 60 + (s - 1) * 80, Y + 160, 64, 64);
         UI.text(ctx, 'ใช้: ' + Scenes.costText(cost) + ' · ต้องมีดาว ≥ เลเวลสกิล', X + Wd / 2, Y + 270, { size: 18, color: '#B05050', outline: false, maxW: Wd - 20 });
-        actBtn('อัปสกิล', ok, () => this.confirm('Skill Upgrade', [['Skill', 'Lv.' + rec.skill]], [['Skill', 'Lv.' + (rec.skill + 1)]], cost, () => P.doSkill(id)));
+        actBtn('อัปสกิล', ok, () => this.confirm('Skill Upgrade', [['Skill', 'Lv.' + rec.skill]], [['Skill', 'Lv.' + (rec.skill + 1)]], cost, () => P.doSkill(id)), cost);
       } else if (this.tab === 3) {
         UI.text(ctx, 'Upgrade Mode — เลือก 1 สาย (ปลดล็อกที่ ★3)', X + Wd / 2, Y + 10, { size: 22, color: '#6B3F1C', outline: false });
         c.branches.forEach((br, i) => {
@@ -161,8 +200,8 @@
           UI.text(ctx, br.name, r.x + 20, r.y + 32, { size: 26, align: 'left', color: on ? '#FF5E9A' : '#6B3F1C', outline: false });
           UI.text(ctx, br.desc, r.x + 20, r.y + 76, { size: 20, align: 'left', color: '#8B5A2B', outline: false, maxW: r.w - 200 });
           const ok = P.canBranch(id, i);
-          UI.btn(ctx, { x: r.x + r.w - 170, y: r.y + 28, w: 160, h: 70, label: on ? 'ใช้อยู่' : 'เลือก', color: on ? 'pink' : 'green', forcePill: true, disabled: ok !== true, why: ok, size: 22 },
-            () => { const after = P.stats(id, Object.assign({}, rec, { branch: i })); this.confirm('เลือกสาย ' + br.name, this.statRows(st), this.statRows(after), P.branchCost(), () => P.doBranch(id, i)); });
+          UI.btn(ctx, { x: r.x + r.w - 170, y: r.y + 28, w: 160, h: 70, label: on ? 'ใช้อยู่' : 'เลือก', color: on ? 'pink' : 'green', forcePill: true, disabled: ok !== true, why: ok, size: 22, tapDisabled: short(ok) },
+            short(ok) ? () => Scenes.lackModal(P.branchCost(), id) : () => { const after = P.stats(id, Object.assign({}, rec, { branch: i })); this.confirm('เลือกสาย ' + br.name, this.statRows(st), this.statRows(after), P.branchCost(), () => P.doBranch(id, i)); });
         });
         UI.text(ctx, 'ค่าเปลี่ยนสาย: ' + Scenes.costText(P.branchCost()), X + Wd / 2, Y + 470, { size: 18, color: '#B05050', outline: false });
       } else if (this.tab === 4) {
@@ -171,7 +210,7 @@
         UI.text(ctx, 'สถานะทั้งหมด ×1.25 + ออร่าทองในสนาม', X + Wd / 2, Y + 70, { size: 20, color: '#3E9A2B', outline: false });
         UI.text(ctx, 'เงื่อนไข: ★6 และ Lv.40', X + Wd / 2, Y + 110, { size: 20, color: '#9A6A3A', outline: false });
         Object.keys(cost).forEach((k, i) => UI.item(ctx, k, cost[k], X + 70 + i * 130, Y + 150, 110));
-        if (!rec.awakened) actBtn('Awakening', ok, () => this.confirm('Awakening', this.statRows(st), this.statRows(after), cost, () => P.doAwaken(id)));
+        if (!rec.awakened) actBtn('Awakening', ok, () => this.confirm('Awakening', this.statRows(st), this.statRows(after), cost, () => P.doAwaken(id)), cost);
       } else if (this.tab === 5) {
         UI.text(ctx, 'อุปกรณ์ (1 ช่อง)', X + Wd / 2, Y + 10, { size: 24, color: '#6B3F1C', outline: false });
         const eqs = Object.keys(D.equipment);

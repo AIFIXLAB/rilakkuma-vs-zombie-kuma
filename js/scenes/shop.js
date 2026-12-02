@@ -70,8 +70,8 @@
     if (it.was) { UI.text(ctx, `${it.was}`, r.x + r.w - 40, r.y + 22, { size: 16, color: '#B05050', outline: false }); ctx.strokeStyle = '#B05050'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(r.x + r.w - 64, r.y + 22); ctx.lineTo(r.x + r.w - 16, r.y + 22); ctx.stroke(); }
   };
   // purchase dialog with a quantity picker: − / + / +10 / MAX (MAX = as many as you can afford, within the limit)
-  Scenes.confirmBuy = function (it, evId) {
-    const inf = RK.Eco.info(it.id), st = { n: 1 };
+  Scenes.confirmBuy = function (it, evId, startN) {
+    const inf = RK.Eco.info(it.id), st = { n: Math.max(1, startN || 1) };
     const afford = () => Math.max(0, Math.min(maxPacks(it, evId), Math.floor(RK.Eco.get(it.cur, evId) / Math.max(1, it.price))));
     const multi = maxPacks(it, evId) > 1;
     UI.openModal({ title: 'ยืนยันการซื้อ', w: 900, h: multi ? 600 : 480, draw(ctx, b) {
