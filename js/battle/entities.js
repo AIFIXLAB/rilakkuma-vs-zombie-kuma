@@ -4,6 +4,7 @@
   const CFG = RK.Data.config;
   let UID = 1;
   RK.resetUid = () => { UID = 1; };
+  RK.getUid = () => UID; RK.setUid = v => { UID = v; };   // online resync (js/net/snapshot.js)
   const C = () => RK.Combat;
   // multi-direction attack patterns: rows covered, cone slope (rows per cell), shoots backwards too
   const MULTI = { tri: { rows: 1, slope: 0.6 }, fan5: { rows: 2, slope: 0.5 }, hex: { rows: 1, slope: 0.7, back: true } };

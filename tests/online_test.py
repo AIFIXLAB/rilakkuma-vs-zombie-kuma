@@ -129,8 +129,9 @@ async def main():
         await run(3.5)
         await B.evaluate("RK.Battle.donuts += 7")   # simulate a divergence on one device
         await run(8)
-        ds = await both("RK.Battle.net.desync")
-        rec('ตรวจจับข้อมูลไม่ตรงกันได้ และแจ้งบนจอ (ไม่ซ่อน)', bool(ds[0]) or bool(ds[1]), ds)
+        ds = await both("JSON.stringify([RK.Battle.net.resyncs, RK.Battle.net.desync])")
+        rs = [json.loads(x) for x in ds]
+        rec('ตรวจจับข้อมูลไม่ตรงกันได้ → ซิงค์ใหม่อัตโนมัติ (v1.3.2)', rs[0][0] >= 1 and rs[1][0] >= 1, ds)
         # ---- disconnect ----
         await B.evaluate("RK.Net.close()"); await A.wait_for_timeout(300); await A.evaluate('RK.Engine.render()')
         rec('อีกฝ่ายหลุด/ปิดเกม → แจ้ง "การเชื่อมต่อขาด" และกลับเมนูได้', await A.evaluate("!!RK.UI.modal && RK.UI.modal.title==='การเชื่อมต่อขาด'"))

@@ -188,6 +188,11 @@
       b._hud = [];
       if (b.mode === 'vs') View.drawVSHud(b, ctx); else View.drawHUD(b, ctx);
       for (const bar of b.bars) View.drawBar(b, ctx, bar);
+      if (b.net && b.net.ghosts.length) for (const g of b.net.ghosts) {   // my placement, already sent — shows instantly, becomes real on both screens together
+        const c = b.players[g.pid] && b.players[g.pid].cards.find(x => x.id === g.id); if (!c) continue;
+        const p = b.grid.cellCenter(g.r, g.c), h = b.grid.cellH(g.r) * 1.15, w = h;
+        ctx.save(); ctx.globalAlpha = 0.45 + Math.sin(b.t * 12) * 0.1; const gx = b.mirror ? W() - p.x : p.x; A.fitImg(ctx, A.skin(c.isFactory ? 'FACTORY_LV1' : c.asset, c.costume), gx - w / 2, b.grid.footY(g.r) - h, w, h, true); ctx.restore();
+      }
       if (b.popup) View.drawPopup(b, ctx);
       if (b.skillPick) View.drawSkillPick(b, ctx);
       if (b.boss && !b.boss.dying) View.drawBossBar(b, ctx);
@@ -196,7 +201,7 @@
       if (b.net && !b.result) {   // online badge + "waiting for the other device" overlay
         const names = b.args.names || [], who = b.mode === 'vs' ? (b.net.side === 'bear' ? 'คุณ: ฝั่งหมี' : 'คุณ: ฝั่งซอมบี้') : (b.localPid === 0 ? 'คุณ: P1' : 'คุณ: P2');
         UI.box(ctx, W() / 2 - 230, 104, 460, 40, 'rgba(36,119,184,0.85)', null, 20);
-        UI.text(ctx, `ออนไลน์ · ${who} · ${names.join(' + ')}`, W() / 2, 124, { size: 19, maxW: 440 });
+        UI.text(ctx, `ออนไลน์ · ${who} · ${names.join(' + ')}` + (RK.Net.rtt ? ` · ping ${Math.round(RK.Net.rtt)}ms` : ''), W() / 2, 124, { size: 19, maxW: 440 });
         if (b.netWait > 0.6) {
           ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 290, W(), 260);
           UI.text(ctx, `รอข้อมูลจากอีกเครื่อง… ${Math.floor(b.netWait)} วิ`, W() / 2, 360, { size: 44 });

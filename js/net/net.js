@@ -35,7 +35,7 @@
 
   const Net = RK.Net = {
     state: 'idle',            // idle | starting | hosting | joining | connected | reconnecting | closed
-    RECONNECT_MS: 120000, dropAt: 0, _redialAt: 0, wasConnected: false,
+    RECONNECT_MS: 120000, rtt: 0, dropAt: 0, _redialAt: 0, wasConnected: false,
     role: null, code: null, kind: null, peer: null, conn: null, bc: null, lastRx: 0, _hb: null, _tries: 0, forceLocal: false,
     transport() { return this.forceLocal || /[?&]net=local/.test(location.search) ? 'local' : 'peer'; },
     connected() { return this.state === 'connected'; },
@@ -49,7 +49,8 @@
         if (b.filter(x => x != null).length === m.n) { delete this._chunks[m.id]; let whole; try { whole = JSON.parse(b.join('')); } catch (e) { return console.warn('bad chunked message'); } this.receive(whole); }
         return;
       }
-      if (m.t === 'ping') return;
+      if (m.t === 'ping') { if (m.ts) this._send1({ t: 'pong', ts: m.ts }); return; }
+      if (m.t === 'pong') { const r = performance.now() - m.ts; if (r >= 0 && r < 5000) this.rtt = this.rtt ? this.rtt * 0.7 + r * 0.3 : r; return; }
       if (m.t === '__bye') return this._lost();
       if (m.t === 'full') { this.close(); return this.emit('error', 'ห้องนี้มีผู้เล่นครบ 2 คนแล้ว'); }
       if (m.t === 'turn') return RK.Lockstep.receive(m);
@@ -83,7 +84,7 @@
         return;
       }
       if (this.state !== 'connected') return;
-      if (now - this._lastPing > 1500) { this._lastPing = now; this._send1({ t: 'ping' }); }
+      if (now - this._lastPing > 1000) { this._lastPing = now; this._send1({ t: 'ping', ts: now }); }
       if (now - this.lastRx > this.LOST_MS) this._drop('silent');
     },
     // the link broke (network blip, phone app switched, Wi-Fi ↔ 4G …): keep the room and the game, reconnect for up to 2 min.

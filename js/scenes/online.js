@@ -37,6 +37,7 @@
     },
     onMsg(m) {
       switch (m.t) {
+        case 'snap': { const L = RK.Lockstep.cur; if (L && L.matchId === m.mid) L.receiveSnap(m); break; }
         case 'resume': { const L = RK.Lockstep.cur; if (L && L.matchId === m.mid && !L.closed) L.resend(m.got); break; }
         case 'hello': case 'player':
           if (RK.Net.role !== 'host') return;
@@ -80,14 +81,16 @@
     start() {
       if (!O.canStart()) return;
       const me = O.myInfo(), you = O.partner, c = O.cfg;
-      const m = { t: 'start', matchId: 'M' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), seed: Math.floor(Math.random() * 2 ** 31), mode: c.mode === 'vs' ? 'vs' : 'coop', stageId: c.mode === 'vs' ? 'VS' : c.mode === 'coopEndless' ? 'CO-ENDLESS' : c.stageId, hostSide: c.hostSide };
+      // command delay (turns of 0.1 s): just enough to cover half the round trip + jitter → 0.2 s on a good connection
+      const rtt = RK.Net.rtt || 150, delay = Math.max(2, Math.min(5, Math.ceil((rtt / 2 + 40) / 100) + 1));
+      const m = { t: 'start', delay, matchId: 'M' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), seed: Math.floor(Math.random() * 2 ** 31), mode: c.mode === 'vs' ? 'vs' : 'coop', stageId: c.mode === 'vs' ? 'VS' : c.mode === 'coopEndless' ? 'CO-ENDLESS' : c.stageId, hostSide: c.hostSide };
       if (m.mode === 'coop') { m.cards = [me.cards, you.cards]; m.trapBags = [me.traps, you.traps]; m.names = [me.name, you.name]; }
       else { const bear = c.hostSide === 'bear' ? me : you, zomb = c.hostSide === 'bear' ? you : me; m.cards = [bear.cards]; m.trapBags = [bear.traps]; m.zdeck = zomb.zdeck; m.names = [bear.name, zomb.name]; }
       RK.Net.send(m);
       O.enterBattle(JSON.parse(JSON.stringify(m)));   // same JSON round-trip the guest gets → bit-identical numbers
     },
     enterBattle(m) {
-      const host = RK.Net.role === 'host', online = { seed: m.seed, matchId: m.matchId };
+      const host = RK.Net.role === 'host', online = { seed: m.seed, matchId: m.matchId, delay: m.delay || 3 };
       const args = { stageId: m.stageId, online, cards: m.cards, trapBags: m.trapBags, names: m.names };
       if (m.mode === 'vs') {
         const side = host ? m.hostSide : (m.hostSide === 'bear' ? 'zombie' : 'bear');
