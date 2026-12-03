@@ -29,10 +29,10 @@
     // who may do what: CO-OP — only for your own player; VS — bear commands from the bear player, deploys from the zombie player
     mayIssue(name, a, who) {
       const b = this.b;
-      if (b.mode === 'vs') { const side = who === this.me ? this.side : (this.side === 'bear' ? 'zombie' : 'bear'); return name === 'zdeploy' ? side === 'zombie' : side === 'bear'; }
-      if ('pid' in a) return a.pid === (who === this.me ? this.pid : 1 - this.pid);
-      if (a.uid != null) { const u = b.units.find(u => u.uid === a.uid); return !u || u.owner === (who === this.me ? this.pid : 1 - this.pid); }
-      return true;
+      if (b.mode === 'vs' && name !== 'speed') { const side = who === this.me ? this.side : (this.side === 'bear' ? 'zombie' : 'bear'); return name === 'zdeploy' ? side === 'zombie' : side === 'bear'; }
+      if (name === 'speed') return who === this.me ? this.isHost : !this.isHost;   // only the room owner changes ×1/×2
+      if ('pid' in a) return a.pid === (who === this.me ? this.pid : 1 - this.pid);   // cards/skills: your own hand
+      return true;   // CO-OP field is shared: either player may sell / rotate / upgrade ANY unit
     },
     exec(name, a, origin) {
       const b = this.b, unit = () => b.units.find(u => u.uid === a.uid && !u.dying);
@@ -47,6 +47,7 @@
         case 'skill': b.useSkill(a.key, a.row, a.pid); break;
         case 'zdeploy': b.vsDeploy(a.zid, a.row); break;
         case 'cashout': b.cashOut(); break;
+        case 'speed': b.speed = a.v === 2 ? 2 : 1; b.banner = { text: `ความเร็ว ×${b.speed}`, sub: 'เจ้าของห้องปรับความเร็ว', t: 1.2, final: false }; break;
       }
     },
     // ---- called by Battle.update once per fixed step ----
@@ -72,13 +73,14 @@
           // waiting for the other device. Only give up when the connection itself is dead (no packets/pings for 20 s):
           // a phone with its screen off or a slow network just makes us wait (the other side keeps sending pings)
           this.stall += dt; b.netWait = this.stall;
-          if (RK.Net.state !== 'connected') this.lost('การเชื่อมต่อกับอีกเครื่องขาด');
+          if (RK.Net.state === 'closed' || RK.Net.state === 'idle') this.lost('การเชื่อมต่อกับอีกเครื่องขาด');
           return false;
         }
         this.stall = 0; b.netWait = 0;
         const kk = k + DELAY, pkt = { t: 'turn', mid: this.matchId, k: kk, c: this.pending };
         this.mine[kk] = this.pending; this.pending = [];
         if (k % 30 === 0) { const h = this.hash(); this.hashes[k] = h; pkt.hk = k; pkt.h = h; this.compare(k); }
+        this.log[kk] = pkt; if (kk > 6000) delete this.log[kk - 6000];   // last ~10 min kept for resending after a reconnect
         RK.Net.send(pkt);
         // host's commands first, then the guest's — same order on both devices
         const mine = (this.mine[k] || []).map(c => [c, this.me]), theirs = this.remote[k].map(c => [c, this.them]);
@@ -110,14 +112,17 @@
       }
       delete this.hashes[k]; delete this.rhashes[k];
     },
-    take(m) { this.remote[m.k] = m.c || []; if (m.hk != null) { this.rhashes[m.hk] = m.h; this.compare(m.hk); } },
+    // after a reconnect: send every turn packet the other device has not received yet
+    resend(got) { let n = 0; for (const k in this.log) if (+k > got) { RK.Net.send(this.log[k]); n++; } return n; },
+    take(m) { if (m.k <= this.turn && this.step > 0) return; this.rgot = Math.max(this.rgot, m.k); this.remote[m.k] = m.c || []; if (m.hk != null) { this.rhashes[m.hk] = m.h; this.compare(m.hk); } },
     lost(why) {
       if (this.closed) return; this.closed = true;
       const b = this.b; if (b.result) return;
       UI.mute = false;
-      if (b.coopEndless && b.state === 'play') { b.cashedOut = true; b.lose(); UI.toast('อีกฝ่ายหลุด — รับรางวัลที่สะสมไว้แล้ว'); return; }
-      UI.openModal({ title: 'การเชื่อมต่อขาด', w: 820, h: 420, lines: [why || 'อีกฝ่ายออกจากเกมหรืออินเทอร์เน็ตหลุด', { t: 'เกมนี้จบโดยไม่มีผลแพ้ชนะ', size: 24, color: '#9A6A3A' }],
-        buttons: [{ label: 'กลับเมนูออนไลน์', color: 'green', forcePill: true, action: () => { RK.Net.close(); RK.Engine.setScene(RK.Scenes.online); } }] });
+      if (b.coopEndless && b.state === 'play') { b.cashedOut = true; b.lostLink = true; b.lose(); UI.toast('การเชื่อมต่อขาดเกิน 2 นาที — รับรางวัลที่สะสมไว้ครบแล้ว'); return; }
+      UI.openModal({ title: 'การเชื่อมต่อขาด', w: 860, h: 440, lines: [why || 'อีกฝ่ายออกจากเกมหรืออินเทอร์เน็ตหลุด', { t: 'ต่อใหม่ไม่สำเร็จภายใน 2 นาที — เกมนี้จบโดยไม่มีผลแพ้ชนะ', size: 22, color: '#9A6A3A' }],
+        buttons: [{ label: 'ออก', color: 'blue', forcePill: true, action: () => { RK.Net.close(); RK.Engine.setScene(RK.Scenes.online); } },
+          { label: 'กลับห้องเดิม', color: 'green', forcePill: true, action: () => RK.Online.backToRoom() }] });
     },
     openMenu() {
       UI.openModal({ title: 'เมนู (ออนไลน์)', w: 760, h: this.b.coopEndless ? 600 : 500, lines: ['เกมออนไลน์ไม่หยุดเวลา — อีกฝ่ายยังเล่นอยู่'], customButtons: true,
@@ -128,7 +133,7 @@
         } });
     },
     leave() { this.closed = true; RK.Net.send({ t: 'leave' }); RK.Net.close(); RK.Engine.setScene(RK.Scenes.online); },
-    backToRoom() { this.closed = true; RK.Engine.setScene(RK.Scenes.onlineRoom); }
+    backToRoom() { this.closed = true; RK.Online.backToRoom(); }
   };
 
   RK.Lockstep = {
@@ -136,7 +141,7 @@
     attach(b, cfg) {
       const L = Object.create(LS);
       Object.assign(L, { b, pid: cfg.pid, side: cfg.side || null, isHost: RK.Net.role === 'host', me: 'me', them: 'them', step: 0, turn: 0, mine: {}, remote: {}, pending: [],
-        hashes: {}, rhashes: {}, stall: 0, applying: false, closed: false, desync: false, matchId: cfg.matchId });
+        hashes: {}, rhashes: {}, stall: 0, applying: false, closed: false, desync: false, matchId: cfg.matchId, log: {}, rgot: DELAY - 1 });
       for (let k = 0; k < DELAY; k++) { L.mine[k] = []; L.remote[k] = []; }
       this.cur = L;
       const early = this.early.filter(m => m.mid === cfg.matchId); this.early = [];

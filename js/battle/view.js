@@ -15,7 +15,7 @@
         bars.push({ owner, kind, slots, x0, x1 });
       };
       if (b.net && b.mode === 'coop') mk(b.localPid, 8, 1664, Math.min(12, b.players[b.localPid].cards.length + 2), 'bear');
-      else if (b.mode === 'coop') { mk(0, 8, 828, 8, 'bear'); mk(1, 844, 1664, 8, 'bear'); }
+      else if (b.mode === 'coop') { mk(0, 8, 828, b.players[0].cards.length + 2, 'bear'); mk(1, 844, 1664, b.players[1].cards.length + 2, 'bear'); }
       else if (b.mode === 'vs') {
         if (b.vs.zombieCtl === 'human') mk('z', 8, 828, Math.max(1, b.vs.zcards.length), 'zombie');
         if (b.vs.bearCtl === 'human') mk(0, 844, 1664, Math.min(8, b.players[0].cards.length + 2), 'bear');
@@ -201,6 +201,8 @@
           ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 290, W(), 260);
           UI.text(ctx, `รอข้อมูลจากอีกเครื่อง… ${Math.floor(b.netWait)} วิ`, W() / 2, 360, { size: 44 });
           const alive = RK.Net.state === 'connected' && performance.now() - RK.Net.lastRx < 5000;
+          if (RK.Net.state === 'reconnecting') { const left = Math.max(0, Math.ceil((RK.Net.RECONNECT_MS - (performance.now() - RK.Net.dropAt)) / 1000)); UI.text(ctx, `สัญญาณหลุด — กำลังเชื่อมต่อใหม่อัตโนมัติ (เหลือ ${left} วิ)` + (b.coopEndless ? ' · รางวัลที่สะสมไว้ปลอดภัย' : ''), W() / 2, 470 - 50, { size: 24, color: '#FFE38A' }); }
+          else
           UI.text(ctx, alive ? 'ยังเชื่อมต่ออยู่ — อีกเครื่องอาจพับจอ/สลับแอป/เน็ตช้า เกมจะเล่นต่อเองเมื่อกลับมา' : 'สัญญาณจากอีกเครื่องเงียบไป… กำลังรอ', W() / 2, 420, { size: 24, color: alive ? '#BFF5BF' : '#FFC9C9' });
           if (b.netWait > 8) { const lb = { x: W() / 2 - 160, y: 452, w: 320, h: 76, label: 'ออกจากห้อง', color: 'red', forcePill: true, size: 26 }; UI.button(ctx, lb); (b._hud = b._hud || []).push({ r: lb, fn: () => b.net.leave() }); }
         }
@@ -386,7 +388,13 @@
       const sp = R(1440, 14, 100, 86), pa = R(1556, 14, 100, 86);
       UI.button(ctx, Object.assign({ label: b.speed === 2 ? '×2' : '×1', color: b.speed === 2 ? 'pink' : 'blue', size: 36, forcePill: true }, sp));
       UI.button(ctx, Object.assign({ label: 'II', color: 'yellow', size: 38, forcePill: true }, pa));
-      View.hudBtn(b, sp, () => { b.speed = b.speed === 1 ? 2 : 1; RK.Save.data.settings.battleSpeed = b.speed; RK.Save.saveSoon('speed'); });
+      View.hudBtn(b, sp, () => {
+        if (b.net) {   // online: only the room owner changes the speed, for both devices at once
+          if (RK.Net.role !== 'host') return UI.toast('เจ้าของห้องเป็นคนปรับความเร็ว ×1/×2');
+          return b.net.local('speed', { v: b.speed === 1 ? 2 : 1 });
+        }
+        b.speed = b.speed === 1 ? 2 : 1; RK.Save.data.settings.battleSpeed = b.speed; RK.Save.saveSoon('speed'); });
+      if (b.net && RK.Net.role !== 'host') { ctx.fillStyle = 'rgba(0,0,0,0.35)'; UI.roundRect(ctx, sp.x, sp.y, sp.w, sp.h, 30); ctx.fill(); UI.text(ctx, '🔒', sp.x + sp.w - 14, sp.y + 14, { size: 18 }); }
       View.hudBtn(b, pa, () => b.openPause());
       if (b.mode === 'coop' && b.net) UI.text(ctx, b.localPid ? 'P2' : 'P1', 30, 765, { size: 22, color: b.localPid ? '#FF9B9B' : '#7FD7FF' });
       else if (b.mode === 'coop') { UI.text(ctx, 'P1', 30, 765, { size: 22, color: '#7FD7FF' }); UI.text(ctx, 'P2', 860, 765, { size: 22, color: '#FF9B9B' }); UI.text(ctx, 'โดนัทใช้ร่วมกัน', 836, 140, { size: 20 }); }
@@ -411,7 +419,7 @@
       UI.text(ctx, 'VS', tm.x + 270, tm.y + 46, { size: 40, color: '#FF7FB0' });
       const pa = R(976, 14, 100, 86), sp = R(1090, 14, 100, 86);
       UI.button(ctx, Object.assign({ label: 'II', color: 'yellow', size: 38, forcePill: true }, pa)); View.hudBtn(b, pa, () => b.openPause());
-      UI.button(ctx, Object.assign({ label: b.speed === 2 ? '×2' : '×1', color: b.speed === 2 ? 'pink' : 'blue', size: 36, forcePill: true }, sp)); View.hudBtn(b, sp, () => { b.speed = b.speed === 1 ? 2 : 1; });
+      UI.button(ctx, Object.assign({ label: b.speed === 2 ? '×2' : '×1', color: b.speed === 2 ? 'pink' : 'blue', size: 36, forcePill: true }, sp)); View.hudBtn(b, sp, () => { if (b.net) { if (RK.Net.role !== 'host') return UI.toast('เจ้าของห้องเป็นคนปรับความเร็ว ×1/×2'); return b.net.local('speed', { v: b.speed === 1 ? 2 : 1 }); } b.speed = b.speed === 1 ? 2 : 1; });
       UI.text(ctx, v.zombieCtl === 'cpu' ? 'ZOMBIE: CPU' : 'P2 ZOMBIE', 220, 765, { size: 22, color: '#D18BFF' });
       UI.text(ctx, v.bearCtl === 'cpu' ? 'BEAR: CPU' : 'P1 BEAR', 1450, 765, { size: 22, color: '#7FD7FF' });
       if (b.t < 90 && !v.bossUsed) UI.text(ctx, `บอสพร้อมใน ${Math.ceil(90 - b.t)} วิ`, 780, 130, { size: 20 });

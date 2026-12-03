@@ -37,8 +37,8 @@
       };
       this.players = [];
       if (this.mode === 'coop') {
-        this.players.push({ id: 0, name: 'P1', cards: mkCards(args.deck).slice(0, 6), selected: null, cd: {}, bar: 'cards', side: 'left' });
-        this.players.push({ id: 1, name: 'P2', cards: mkCards(args.deck2 || args.deck, 1).slice(0, 6), selected: null, cd: {}, bar: 'cards', side: 'right' });
+        this.players.push({ id: 0, name: 'P1', cards: mkCards(args.deck), selected: null, cd: {}, bar: 'cards', side: 'left' });
+        this.players.push({ id: 1, name: 'P2', cards: mkCards(args.deck2 || args.deck, 1), selected: null, cd: {}, bar: 'cards', side: 'right' });
       } else if (this.mode === 'vs') {
         const v = args.vs || { bear: 'human', zombie: 'human' };
         this.vs = { bearCtl: v.bear, zombieCtl: v.zombie, brain: 100, brainT: 0, zBaseMax: st.baseHP, zBase: st.baseHP, timer: 240, bossUsed: false, unitLimit: 20, zLimit: 25,
@@ -101,6 +101,8 @@
       if (!this.coopEndless || i < 1) return;
       const g = D.coopEndlessWaveReward(i); for (const k in g) this.pot[k] = (this.pot[k] || 0) + g[k];
       this.potWaves = i;
+      // saved every wave: if the page is closed / crashes / the link dies for good, nothing is lost (granted on next lobby visit)
+      const sd = RK.Save.data; sd.pendingPot = { waves: i, reward: Object.assign({}, this.pot, { gold: (this.pot.gold || 0) + Math.round(this.stats.gold) }), date: RK.Time.dayKey() }; RK.Save.save('pot');
       const big = g.tickets ? ' +ตั๋วสุ่ม!' : g.gems ? ` +${g.gems} เพชร` : '';
       if (big) this.addDmgText(RK.Engine.W / 2, 260, `ผ่าน ${i} เวฟ!${big}`, '#FFE14D', 40);
     },
@@ -580,6 +582,7 @@
       const sd = RK.Save.data;
       let got = [];
       if (this.coopEndless) {   // pot of every cleared wave + zombie gold — each device grants it to its own save
+        delete sd.pendingPot;
         const cleared = this.potWaves, g = Object.assign({}, this.pot);
         g.gold = (g.gold || 0) + Math.round(this.stats.gold);
         const ce = sd.coopEndless || (sd.coopEndless = { best: 0, scores: [] });
