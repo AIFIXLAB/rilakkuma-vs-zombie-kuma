@@ -17,6 +17,7 @@
     },
     inBattle() { return E.scene === RK.Battle && RK.Battle.net && !RK.Battle.net.closed; },
     onNet(ev, data) {
+      if (RK.SaveXfer && RK.SaveXfer.active) return RK.SaveXfer.onNet(ev, data);   // the link is moving a save, not a game room
       if (ev === 'hosting') { O.status = 'รอเพื่อนเข้าห้อง…'; O.error = null; O.lastCode = data; }
       if (ev === 'connected') {
         O.error = null;
@@ -36,6 +37,7 @@
       if (ev === 'error') { O.error = data; O.status = ''; if (E.scene === Scenes.onlineRoom && RK.Net.state !== 'connected' && RK.Net.state !== 'hosting') E.setScene(Scenes.online, { view: RK.Net.role === 'guest' ? 'join' : 'menu' }); }
     },
     onMsg(m) {
+      if (RK.SaveXfer && RK.SaveXfer.active) return RK.SaveXfer.onMsg(m);
       switch (m.t) {
         case 'snap': { const L = RK.Lockstep.cur; if (L && L.matchId === m.mid) L.receiveSnap(m); break; }
         case 'resume': { const L = RK.Lockstep.cur; if (L && L.matchId === m.mid && !L.closed) L.resend(m.got); break; }

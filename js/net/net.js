@@ -111,11 +111,12 @@
     _lost() { if (this.state === 'closed' || this.state === 'idle') return; this.state = 'closed'; this.emit('closed'); },
 
     // ---------------- host: create a room ----------------
-    async host() {
-      this.close(); this.role = 'host'; this.kind = this.transport(); this.state = 'starting'; this._tries = 0;
-      if (this.kind === 'local') return this._hostLocal(genCode());
+    // fixed = a code the player chose (save transfer): never swapped for a random one
+    async host(fixed) {
+      this.close(); this.role = 'host'; this.kind = this.transport(); this.state = 'starting'; this._tries = 0; this._fixed = !!fixed;
+      if (this.kind === 'local') return this._hostLocal(fixed || genCode());
       try { await loadPeerJS(); } catch (e) { this.state = 'idle'; return this.emit('error', e.message); }
-      this._hostPeer(genCode());
+      this._hostPeer(fixed || genCode());
     },
     _hostPeer(code) {
       this.code = code;
@@ -128,6 +129,7 @@
       peer.on('disconnected', () => { if (this.peer === peer && !peer.destroyed) try { peer.reconnect(); } catch (e) { } });   // lost the signalling server only
       peer.on('error', e => {
         if (this.peer !== peer) return;
+        if (e.type === 'unavailable-id' && this._fixed) { this.close(); return this.emit('error', 'รหัสนี้มีคนใช้อยู่ตอนนี้ — สุ่มรหัสใหม่หรือรอสักครู่'); }
         if (e.type === 'unavailable-id' && this._tries++ < 5) { peer.destroy(); return this._hostPeer(genCode()); }
         if ((this.state === 'connected' || this.state === 'reconnecting') && e.type !== 'unavailable-id') return;   // data channel still fine / host keeps waiting
         this.emit('error', ERR[e.type] || ('ผิดพลาด: ' + e.type));

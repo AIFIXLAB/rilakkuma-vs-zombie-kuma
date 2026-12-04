@@ -1,0 +1,9 @@
+{
+  "name": "rilakkuma-vs-zombie-kuma",
+  "private": true,
+  "type": "module",
+  "description": "HTML5 tower defense game (static files) + one Vercel Function for cloud saves (api/cloudsave.js)",
+  "dependencies": {
+    "@vercel/blob": "^2.3.0"
+  }
+}

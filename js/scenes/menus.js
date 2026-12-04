@@ -22,6 +22,7 @@
       UI.area(R(977, 773, 174, 147), () => E.setScene(Scenes.eventsList));
       UI.area(R(1204, 773, 173, 147), () => Scenes.openHelp());
       if (RK.Save.hasSave) UI.btn(ctx, { label: 'เล่นต่อ', icon: 'UI_ICON_PLAY', color: 'pink', forcePill: true, x: 1110, y: 660, w: 290, h: 84, size: 34 }, () => Scenes.continueGame());
+      UI.btn(ctx, { label: '📲 ย้ายเซฟจากเครื่องอื่น', color: 'blue', forcePill: true, x: 1300, y: 24, w: 350, h: 70, size: 24 }, () => E.setScene(Scenes.saveXfer, { tab: 0, back: 'title' }));
       UI.text(ctx, 'v' + D.config.version, E.W - 20, E.H - 18, { size: 16, align: 'right', color: '#fff' });
     }
   });
@@ -355,8 +356,7 @@
           if (on) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); } UI.area(r, () => { s.cursorColor = k; if (!s.cursorSize || s.cursorSize === 'normal') s.cursorSize = 'big'; RK.Save.save('settings'); }); });
         row(`บัญชี: ${RK.Save.data.profile.playerId} (เก็บในเครื่องนี้) · ภาษาไทย`, b.y + 410);
         UI.btn(ctx, { x: cx, y: b.y + 430, w: 180, h: 60, label: 'บันทึกเลย', color: 'green', forcePill: true, size: 22 }, () => { if (RK.Save.save('manual')) UI.toast('บันทึกแล้ว'); });
-        UI.btn(ctx, { x: cx + 190, y: b.y + 430, w: 200, h: 60, label: 'ส่งออกเซฟ', color: 'blue', forcePill: true, size: 22 }, () => Scenes.exportSave());
-        UI.btn(ctx, { x: cx + 400, y: b.y + 430, w: 200, h: 60, label: 'นำเข้าเซฟ', color: 'blue', forcePill: true, size: 22 }, () => Scenes.importSave());
+        UI.btn(ctx, { x: cx + 190, y: b.y + 430, w: 410, h: 60, label: '📲 ย้ายเซฟ คอม ↔ iPad', color: 'blue', forcePill: true, size: 22 }, () => { UI.closeModal(); E.setScene(Scenes.saveXfer, {}); });
         UI.btn(ctx, { x: cx, y: b.y + 510, w: 280, h: 60, label: 'กลับหน้าแรก', color: 'brown', forcePill: true, size: 22 }, () => { UI.closeModal(); E.setScene(Scenes.title); });
         UI.modal._btns = [
           { label: 'รีเซ็ตข้อมูล', color: 'red', forcePill: true, x: b.x + 60, y: b.y + b.h - 110, w: 300, h: 80, size: 28, action: () => Scenes.resetData(onClose) },
@@ -374,6 +374,166 @@
       if (!v) return; if (RK.Save.importCode(v)) { UI.toast('นำเข้าเซฟสำเร็จ'); E.setScene(Scenes.lobby); } else UI.toast('รหัสเซฟไม่ถูกต้อง');
     });
   };
+  // ---------------- Move a save between devices (PC ↔ iPad) — v1.4.3 ----------------
+  // 1) 6-digit code: the sending device opens a direct link (same PeerJS service as online play) under a code the player
+  //    picks (random, or their own fixed number); the other device types it and receives the whole save. Nothing is kept
+  //    on a server, so both devices must be open at the same time.  2) save file (.txt) for LINE / AirDrop / USB.
+  const X = RK.SaveXfer = {
+    active: false, role: null, status: '', err: false, got: null, done: false,
+    start(role, code) { X.stop(); X.active = true; X.role = role; X.got = null; X.done = false; X.err = false; X.code = code;
+      X.status = role === 'send' ? 'กำลังเปิดรหัส…' : 'กำลังเชื่อมต่อกับเครื่องที่ส่ง…';
+      if (role === 'send') RK.Net.host('SV' + code); else RK.Net.join('SV' + code); },
+    stop() { if (X.active) { X.active = false; RK.Net.close(); } X.role = null; },
+    summary() { const sd = RK.Save.data; return { name: sd.profile.name, level: sd.profile.level, gold: sd.cur.gold, gems: sd.cur.gems, chars: Object.keys(sd.characters.owned).length, stages: Object.keys(sd.stages || {}).length }; },
+    onNet(ev, data) {
+      if (ev === 'hosting') { X.status = 'รอเครื่องปลายทางใส่รหัส… (เปิดหน้านี้ค้างไว้)'; X.err = false; }
+      else if (ev === 'connected') {
+        if (X.role === 'send') { RK.Save.save('xfer'); X.status = 'เชื่อมต่อแล้ว กำลังส่งเซฟ…'; RK.Net.send({ t: 'saveXfer', v: D.config.version, code: RK.Save.exportCode(), info: X.summary() }); }
+        else X.status = 'เชื่อมต่อแล้ว กำลังรับเซฟ…';
+      } else if (ev === 'error') { X.status = /ไม่พบห้อง/.test(data) ? 'ไม่พบรหัสนี้ — ตรวจรหัสอีกครั้ง และให้เครื่องที่ส่งกด "เริ่มส่งเซฟ" เปิดค้างไว้' : data; X.err = true; X.active = false; RK.Net.close(); }
+      else if ((ev === 'closed' || ev === 'dropped') && !X.done && !X.got) { X.status = 'การเชื่อมต่อขาด — ลองใหม่อีกครั้ง'; X.err = true; }
+    },
+    onMsg(m) {
+      if (m.t === 'saveXfer' && X.role === 'recv') { X.got = m; X.status = 'ได้รับเซฟแล้ว — ตรวจข้อมูลแล้วกดยืนยัน'; }
+      if (m.t === 'saveXferOk' && X.role === 'send') { X.done = true; X.status = '✅ ส่งเซฟสำเร็จ! อีกเครื่องโหลดเซฟเรียบร้อยแล้ว'; setTimeout(() => X.stop(), 800); }
+      if (m.t === 'saveXferNo' && X.role === 'send') { X.status = 'เครื่องปลายทางยกเลิกการรับเซฟ'; X.err = true; setTimeout(() => X.stop(), 800); }
+    },
+    apply(code, after) {
+      if (!RK.Save.importCode(code)) return UI.toast('ข้อมูลเซฟเสียหาย นำเข้าไม่ได้'), false;
+      RK.Save.hasSave = true; RK.Music.applyVolume && RK.Music.applyVolume(); UI.toast('โหลดเซฟสำเร็จ!', 3); after && after(); return true;
+    },
+    download() {
+      const sd = RK.Save.data; RK.Save.save('file');
+      const blob = new Blob(['RKZSAVE1\n' + RK.Save.exportCode()], { type: 'text/plain' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = `rilakkuma-save-${(sd.profile.name || 'player').replace(/[^\w฀-๿-]/g, '')}-Lv${sd.profile.level}-${RK.Time.dayKey()}.txt`;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); UI.toast('บันทึกไฟล์เซฟแล้ว (ดูในโฟลเดอร์ดาวน์โหลด)', 3);
+    },
+    openFile(onRead) {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.txt,text/plain'; inp.style.cssText = 'position:fixed;left:-2000px;top:0;width:10px;height:10px;opacity:0;';   // not display:none — iPad Safari ignores click() on hidden inputs
+      inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => onRead(String(r.result).replace(/^RKZSAVE1\s*/, '').trim()); r.readAsText(f); setTimeout(() => inp.remove(), 0); };
+      document.body.appendChild(inp);
+      // the game reacts on touch-DOWN, but browsers (iPad Safari, Chrome) only open a file picker from a finger/mouse
+      // RELEASE → open it on the next pointerup / touchend of this same tap
+      let fired = false; const fire = () => { if (fired) return; fired = true; window.removeEventListener('pointerup', fire, true); window.removeEventListener('touchend', fire, true); inp.click(); };
+      window.addEventListener('pointerup', fire, true); window.addEventListener('touchend', fire, true);
+      setTimeout(() => { if (!fired) { window.removeEventListener('pointerup', fire, true); window.removeEventListener('touchend', fire, true); fired = true; try { inp.click(); } catch (e) { } } }, 1500);
+    }
+  };
+  // ☁ cloud save on the game's own Vercel site (api/cloudsave.js + a PRIVATE Vercel Blob store) — v1.4.4
+  const C = RK.Cloud = {
+    busy: false, status: '', err: false, got: null,
+    key() { const st = RK.Save.data.settings; if (!st.cloudKey || st.cloudKey.length < 16) { const a = new Uint8Array(16); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => a[i] = Math.random() * 256); st.cloudKey = Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); RK.Save.save('cloud-key'); } return st.cloudKey; },
+    why(r, j) {
+      if (!j) return 'เซฟออนไลน์ใช้ได้บนเว็บ Vercel ของเกมเท่านั้น (และต้องเปิด Vercel Blob ก่อน)';
+      return { 'not-found': 'ไม่พบเซฟของรหัสนี้ — ตรวจตัวเลขอีกครั้ง', taken: 'รหัสนี้มีคนใช้แล้ว — สุ่มรหัสใหม่หรือตั้งเลขอื่น', 'no-store': 'เว็บยังไม่ได้เปิด Vercel Blob (Storage → Blob แบบ Private → Connect → Redeploy)',
+        'bad-code': 'รหัสต้องเป็นตัวเลข 6 หลัก', 'bad-data': 'เซฟใหญ่เกินไป' }[j.error] || ('เซิร์ฟเวอร์ขัดข้อง (' + r.status + ')');
+    },
+    async call(method, code, body) {
+      let r, j = null;
+      try { r = await fetch('api/cloudsave' + (method === 'GET' ? '?code=' + code : ''), method === 'GET' ? { cache: 'no-store' } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+      catch (e) { return { ok: false, msg: 'ต่ออินเทอร์เน็ตไม่ได้ — ลองใหม่อีกครั้ง' }; }
+      if ((r.headers.get('content-type') || '').includes('json')) { try { j = await r.json(); } catch (e) { } }
+      return r.ok && j ? { ok: true, j } : { ok: false, msg: C.why(r, j) };
+    },
+    async upload(code) {
+      if (C.busy) return; C.busy = true; C.err = false; C.status = 'กำลังบันทึกขึ้นคลาวด์…'; RK.Save.save('cloud');
+      const res = await C.call('POST', code, { code, key: C.key(), data: RK.Save.exportCode(), info: RK.SaveXfer.summary(), v: D.config.version });
+      C.busy = false;
+      if (!res.ok) { C.err = true; C.status = res.msg; return false; }
+      const st = RK.Save.data.settings; st.cloudSavedAt = res.j.savedAt; st.cloudCode = code; RK.Save.save('cloud');
+      C.status = `✅ บันทึกเซฟแล้ว! อีกเครื่องกด "โหลดเซฟด้วยรหัส" แล้วใส่ ${code}`; return true;
+    },
+    async load(code) {
+      if (C.busy) return; C.busy = true; C.err = false; C.got = null; C.status = 'กำลังโหลดเซฟ ' + code + '…';
+      const res = await C.call('GET', code);
+      C.busy = false;
+      if (!res.ok) { C.err = true; C.status = res.msg; return; }
+      C.got = Object.assign({ code }, res.j); C.status = 'พบเซฟแล้ว — ตรวจข้อมูลแล้วกดยืนยัน';
+    }
+  };
+  const fmtWhen = t => { if (!t) return 'ยังไม่เคย'; const d = new Date(t); return d.toLocaleDateString('th-TH') + ' ' + d.toLocaleTimeString('th-TH').slice(0, 5); };
+  const describe = code => { try { const d = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); return { name: d.profile.name, level: d.profile.level, gold: d.cur.gold, gems: d.cur.gems, chars: Object.keys(d.characters.owned).length, stages: Object.keys(d.stages || {}).length }; } catch (e) { return null; } };
+  const confirmLoad = (info, code, onYes, onNo) => UI.confirm('แทนที่เซฟในเครื่องนี้?', [`เซฟที่จะโหลด: ${info.name} · Lv.${info.level} · ตัวละคร ${info.chars} ตัว · ผ่าน ${info.stages} ด่าน`,
+    `ทอง ${RK.Eco.fmt(info.gold)} · เพชร ${RK.Eco.fmt(info.gems)}`, `ข้อมูลในเครื่องนี้ตอนนี้ (Lv.${RK.Save.data.profile.level}) จะถูกแทนที่`], () => onYes(), 'โหลดเซฟนี้');
+  Scenes.saveXfer = Scenes.make({
+    init(a) { this.tab = a.tab || 0; const st = RK.Save.data.settings; if (!/^\d{6}$/.test(st.xferCode || '')) st.xferCode = String(Math.floor(100000 + Math.random() * 900000)); },
+    exit() { X.stop(); },
+    draw(ctx) {
+      const sd = RK.Save.data, st = sd.settings, back = () => { X.stop(); E.setScene(this.args.back === 'title' ? Scenes.title : Scenes.lobby); };
+      Scenes.frame(ctx, { title: 'ย้ายเซฟข้ามเครื่อง', back });
+      UI.tabs(ctx, ['☁ เซฟออนไลน์ (รหัส)', 'ส่งตรง (เปิด 2 เครื่อง)', 'รับตรง', 'ไฟล์เซฟ / รหัสยาว'], this.tab, 60, 110, 1550, 62, i => { if (i !== this.tab) { X.stop(); C.got = null; C.status = ''; } this.tab = i; });
+      UI.panel(ctx, 60, 195, 1550, 710, {});
+      const statusLine = y => { if (X.status) UI.text(ctx, X.status, E.W / 2, y, { size: 28, color: X.err ? '#D33' : X.done ? '#3E9A2B' : '#2477B8', outline: false, maxW: 1450 }); };
+      if (this.tab === 0) {
+        UI.text(ctx, 'บันทึกเซฟขึ้นเว็บด้วยรหัส 6 หลัก → เครื่องไหนก็ได้ใส่เลขเดียวกันเพื่อโหลดเซฟ (ไม่ต้องเปิดพร้อมกัน)', E.W / 2, 245, { size: 24, color: '#6B3F1C', outline: false });
+        if (!C.got) {
+          const code = st.xferCode;
+          UI.text(ctx, `รหัสเซฟของคุณ · บันทึกล่าสุด: ${fmtWhen(st.cloudSavedAt)}`, E.W / 2, 300, { size: 24, color: '#A54FE0', outline: false });
+          code.split('').forEach((d, i) => { const x = E.W / 2 - 330 + i * 112; UI.box(ctx, x, 325, 100, 120, '#fff', '#8B5A2B', 18); UI.text(ctx, d, x + 50, 387, { size: 74, color: '#5A3212', outline: false }); });
+          UI.btn(ctx, { x: 330, y: 470, w: 320, h: 70, label: '🎲 สุ่มรหัสใหม่', color: 'yellow', forcePill: true, size: 24 }, () => { st.xferCode = String(Math.floor(100000 + Math.random() * 900000)); RK.Save.save('settings'); C.status = ''; });
+          UI.btn(ctx, { x: 676, y: 470, w: 320, h: 70, label: '✏️ ตั้งรหัสเอง', color: 'blue', forcePill: true, size: 24 }, () => UI.textInput({ title: 'ตั้งรหัสเซฟ (ตัวเลข 6 หลัก)', value: st.xferCode, max: 6, mono: true, lines: ['ใช้เลขเดิมได้ทุกครั้ง จำง่าย'] }, v => {
+            v = String(v || '').replace(/\D/g, ''); if (v.length !== 6) return UI.toast('ต้องเป็นตัวเลข 6 หลัก'); st.xferCode = v; RK.Save.save('settings'); C.status = ''; }));
+          UI.btn(ctx, { x: 1022, y: 470, w: 320, h: 70, label: '☁ บันทึกเซฟขึ้นเว็บ', color: 'green', forcePill: true, size: 24, disabled: C.busy }, () => C.upload(st.xferCode));
+          UI.box(ctx, 330, 570, 1012, 4, '#E6C48F', null, 2);
+          UI.btn(ctx, { x: E.W / 2 - 300, y: 600, w: 600, h: 96, label: C.busy ? 'กำลังทำงาน…' : '⬇ โหลดเซฟด้วยรหัส (เครื่องใหม่)', color: C.busy ? 'gray' : 'pink', forcePill: true, size: 30, disabled: C.busy }, () => UI.textInput({ title: 'ใส่รหัสเซฟ 6 หลัก', max: 6, mono: true, placeholder: '123456', lines: ['รหัสที่บันทึกไว้จากอีกเครื่อง'] }, v => {
+            v = String(v || '').replace(/\D/g, ''); if (v.length !== 6) return UI.toast('ต้องเป็นตัวเลข 6 หลัก'); C.load(v); }));
+          if (C.status) UI.text(ctx, C.status, E.W / 2, 735, { size: 25, color: C.err ? '#D33' : C.status.startsWith('✅') ? '#3E9A2B' : '#2477B8', outline: false, maxW: 1450 });
+          UI.para(ctx, 'เครื่องเก่า: กด "บันทึกเซฟขึ้นเว็บ" (กดซ้ำเมื่อไรก็ได้เพื่ออัปเดต) · เครื่องใหม่: "โหลดเซฟด้วยรหัส" → ใส่เลขเดียวกัน → ยืนยัน · เครื่องที่โหลดแล้วก็บันทึกทับรหัสเดิมได้ · อย่าบอกรหัสให้คนอื่น', 140, 790, 1390, { size: 20 });
+        } else {
+          const g = C.got, i = g.info || describe(g.data) || {};
+          UI.box(ctx, 360, 290, 950, 260, '#FFF9EE', '#D9B98C', 22);
+          UI.text(ctx, `${i.name} · Lv.${i.level}`, E.W / 2, 345, { size: 40, color: '#6B3F1C', outline: false });
+          UI.text(ctx, `ตัวละคร ${i.chars} ตัว · ผ่าน ${i.stages} ด่าน · ทอง ${RK.Eco.fmt(i.gold || 0)} · เพชร ${RK.Eco.fmt(i.gems || 0)}`, E.W / 2, 405, { size: 26, color: '#9A6A3A', outline: false });
+          UI.text(ctx, `รหัส ${g.code} · บันทึกเมื่อ ${fmtWhen(g.savedAt)}`, E.W / 2, 450, { size: 22, color: '#A54FE0', outline: false });
+          UI.text(ctx, `ข้อมูลในเครื่องนี้ตอนนี้: ${sd.profile.name} · Lv.${sd.profile.level} (จะถูกแทนที่)`, E.W / 2, 505, { size: 22, color: '#D33', outline: false });
+          UI.btn(ctx, { x: 470, y: 585, w: 340, h: 90, label: 'ยกเลิก', color: 'gray', forcePill: true, size: 30 }, () => { C.got = null; C.status = ''; });
+          UI.btn(ctx, { x: 860, y: 585, w: 340, h: 90, label: '✓ โหลดเซฟนี้', color: 'green', forcePill: true, size: 30 }, () => {
+            const code = g.code; if (X.apply(g.data)) { const s2 = RK.Save.data.settings; s2.xferCode = code; RK.Save.save('cloud-load'); C.got = null; C.status = ''; E.setScene(Scenes.lobby); } });
+        }
+      } else if (this.tab === 1) {
+        UI.text(ctx, 'เครื่องนี้มีเซฟที่ต้องการย้าย (เช่น คอม) → เปิดรหัส แล้วไปใส่รหัสเดียวกันที่อีกเครื่อง (เช่น iPad)', E.W / 2, 245, { size: 24, color: '#6B3F1C', outline: false });
+        const s = X.summary(); UI.text(ctx, `เซฟของเครื่องนี้: ${s.name} · Lv.${s.level} · ตัวละคร ${s.chars} ตัว · ทอง ${RK.Eco.fmt(s.gold)} · เพชร ${RK.Eco.fmt(s.gems)}`, E.W / 2, 290, { size: 22, color: '#9A6A3A', outline: false });
+        const code = st.xferCode, on = X.active && X.role === 'send';
+        UI.text(ctx, 'รหัสย้ายเซฟของคุณ', E.W / 2, 350, { size: 26, color: '#A54FE0', outline: false });
+        code.split('').forEach((d, i) => { const x = E.W / 2 - 330 + i * 112; UI.box(ctx, x, 380, 100, 130, on ? '#FFF4D6' : '#fff', on ? '#FF7FB0' : '#8B5A2B', 18); UI.text(ctx, d, x + 50, 447, { size: 80, color: '#5A3212', outline: false }); });
+        if (!on) {
+          UI.btn(ctx, { x: 330, y: 545, w: 320, h: 76, label: '🎲 สุ่มรหัสใหม่', color: 'yellow', forcePill: true, size: 26 }, () => { st.xferCode = String(Math.floor(100000 + Math.random() * 900000)); RK.Save.save('settings'); });
+          UI.btn(ctx, { x: 676, y: 545, w: 320, h: 76, label: '✏️ ตั้งรหัสเอง', color: 'blue', forcePill: true, size: 26 }, () => UI.textInput({ title: 'ตั้งรหัสย้ายเซฟ (ตัวเลข 6 หลัก)', value: st.xferCode, max: 6, mono: true, lines: ['ใช้ตัวเลขเดิมได้ทุกครั้ง จำง่าย'] }, v => {
+            v = String(v || '').replace(/\D/g, ''); if (v.length !== 6) return UI.toast('ต้องเป็นตัวเลข 6 หลัก'); st.xferCode = v; RK.Save.save('settings'); }));
+          UI.btn(ctx, { x: 1022, y: 545, w: 320, h: 76, label: '▶ เริ่มส่งเซฟ', color: 'green', forcePill: true, size: 28 }, () => X.start('send', st.xferCode));
+        } else UI.btn(ctx, { x: 676, y: 545, w: 320, h: 76, label: 'หยุด', color: 'gray', forcePill: true, size: 26 }, () => { X.stop(); X.status = ''; });
+        statusLine(670);
+        UI.para(ctx, 'วิธีใช้: 1) กด "เริ่มส่งเซฟ" ที่เครื่องนี้ แล้วเปิดหน้านี้ค้างไว้  2) ที่อีกเครื่อง เปิดเกม → ปุ่ม "ย้ายเซฟจากเครื่องอื่น" (หน้าแรก) หรือ ตั้งค่า → ย้ายเซฟ → แท็บ "รับตรง" → ใส่รหัส 6 หลักนี้  3) ยืนยันที่อีกเครื่อง เสร็จ! · ต้องต่ออินเทอร์เน็ตทั้งสองเครื่อง และเปิดพร้อมกัน (ไม่ได้เก็บเซฟไว้บนเซิร์ฟเวอร์)', 140, 730, 1390, { size: 21 });
+      } else if (this.tab === 2) {
+        UI.text(ctx, 'เครื่องนี้จะรับเซฟ (เช่น iPad) → ใส่รหัส 6 หลักที่ขึ้นบนเครื่องที่กด "เริ่มส่งเซฟ"', E.W / 2, 250, { size: 24, color: '#6B3F1C', outline: false });
+        if (!X.got) {
+          UI.btn(ctx, { x: E.W / 2 - 260, y: 320, w: 520, h: 120, label: X.active ? 'กำลังเชื่อมต่อ…' : '⌨ ใส่รหัส 6 หลัก', color: X.active ? 'gray' : 'pink', forcePill: true, size: 36, disabled: X.active }, () => UI.textInput({ title: 'ใส่รหัสย้ายเซฟ 6 หลัก', max: 6, mono: true, placeholder: '123456', lines: ['รหัสที่ขึ้นบนเครื่องที่ส่งเซฟ'] }, v => {
+            v = String(v || '').replace(/\D/g, ''); if (v.length !== 6) return UI.toast('ต้องเป็นตัวเลข 6 หลัก'); X.start('recv', v); }));
+          if (X.active) UI.btn(ctx, { x: E.W / 2 - 120, y: 460, w: 240, h: 66, label: 'ยกเลิก', color: 'gray', forcePill: true, size: 24 }, () => { X.stop(); X.status = ''; });
+        } else {
+          const i = X.got.info || {};
+          UI.box(ctx, 360, 300, 950, 250, '#FFF9EE', '#D9B98C', 22);
+          UI.text(ctx, `${i.name} · Lv.${i.level}`, E.W / 2, 350, { size: 40, color: '#6B3F1C', outline: false });
+          UI.text(ctx, `ตัวละคร ${i.chars} ตัว · ผ่าน ${i.stages} ด่าน · ทอง ${RK.Eco.fmt(i.gold)} · เพชร ${RK.Eco.fmt(i.gems)}`, E.W / 2, 410, { size: 26, color: '#9A6A3A', outline: false });
+          UI.text(ctx, `ข้อมูลในเครื่องนี้ตอนนี้: ${sd.profile.name} · Lv.${sd.profile.level} (จะถูกแทนที่)`, E.W / 2, 470, { size: 22, color: '#D33', outline: false });
+          UI.btn(ctx, { x: 470, y: 580, w: 340, h: 90, label: 'ไม่รับ', color: 'gray', forcePill: true, size: 30 }, () => { RK.Net.send({ t: 'saveXferNo' }); X.got = null; X.status = 'ยกเลิกแล้ว'; setTimeout(() => X.stop(), 400); });
+          UI.btn(ctx, { x: 860, y: 580, w: 340, h: 90, label: '✓ โหลดเซฟนี้', color: 'green', forcePill: true, size: 30 }, () => {
+            const g = X.got; if (X.apply(g.code)) { RK.Net.send({ t: 'saveXferOk' }); X.done = true; X.got = null; setTimeout(() => { X.stop(); E.setScene(Scenes.lobby); }, 600); } });
+        }
+        statusLine(720);
+      } else {
+        UI.text(ctx, 'ไม่ต้องเปิดสองเครื่องพร้อมกัน: บันทึกเซฟเป็นไฟล์ แล้วส่งไฟล์ไปอีกเครื่อง (LINE / AirDrop / อีเมล / Google Drive)', E.W / 2, 250, { size: 23, color: '#6B3F1C', outline: false });
+        UI.btn(ctx, { x: 200, y: 310, w: 600, h: 110, label: '💾 บันทึกเซฟเป็นไฟล์', color: 'green', forcePill: true, size: 32 }, () => X.download());
+        UI.btn(ctx, { x: 870, y: 310, w: 600, h: 110, label: '📂 เปิดไฟล์เซฟ', color: 'blue', forcePill: true, size: 32 }, () => X.openFile(code => {
+          const info = describe(code); if (!info) return UI.toast('ไฟล์นี้ไม่ใช่ไฟล์เซฟของเกม');
+          confirmLoad(info, code, () => X.apply(code, () => E.setScene(Scenes.lobby))); }));
+        UI.text(ctx, 'หรือใช้รหัสยาว (คัดลอก / วาง)', E.W / 2, 500, { size: 24, color: '#A54FE0', outline: false });
+        UI.btn(ctx, { x: 360, y: 540, w: 440, h: 80, label: 'คัดลอกรหัสเซฟ', color: 'yellow', forcePill: true, size: 26 }, () => Scenes.exportSave());
+        UI.btn(ctx, { x: 870, y: 540, w: 440, h: 80, label: 'วางรหัสเซฟ', color: 'yellow', forcePill: true, size: 26 }, () => Scenes.importSave());
+        UI.para(ctx, 'iPad: แตะ "เปิดไฟล์เซฟ" → เลือกไฟล์จากแอปไฟล์ (Files) / LINE · เซฟเก่าจะถูกแทนที่หลังกดยืนยันเท่านั้น', 200, 680, 1270, { size: 21 });
+      }
+    }
+  });
   // Reset needs two confirmations (doc 15.16)
   Scenes.resetData = function (onClose) {
     UI.confirm('รีเซ็ตข้อมูล?', ['ความคืบหน้าทั้งหมดจะถูกลบ', 'แน่ใจหรือไม่?'], () => {
