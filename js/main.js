@@ -28,6 +28,7 @@
     RK.Assets.load(['BG_ZR_LOADING']).catch(() => {}).then(() => RK.Assets.load(boot, p => Loading.p = p)).then(() => new Promise(r => setTimeout(r, Math.max(0, minShow - performance.now())))).then(() => {
       RK.Assets.makeVariants();
       if (RK.Assets.failed.length) RK.UI.toast('โหลดภาพไม่สำเร็จ ' + RK.Assets.failed.length + ' ไฟล์', 4);
+      if (RK.Assets.staleSheets.length) RK.UI.toast('ไฟล์ภาพไม่ตรงเวอร์ชัน: ' + RK.Assets.staleSheets.join(', ') + ' — อัปโหลดโฟลเดอร์ Assets/atlas ใหม่ทั้งหมด', 8);
       E.setScene(RK.Scenes.title);
       // remaining boards / screens stream in while the player is on the title screen
       RK.Assets.load(RK.Assets.allScreens()).then(() => { window.RK_ALL_LOADED = true; });

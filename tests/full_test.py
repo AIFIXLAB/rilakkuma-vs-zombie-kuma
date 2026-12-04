@@ -25,12 +25,12 @@ async def main():
         await pg.touchscreen.tap(box['x'] + 850 / 1672 * box['w'], box['y'] + 697 / 941 * box['h']); await pg.wait_for_timeout(100)
         rec('Boot', 'แตะจริง "เริ่มเกม" → เมนูหลัก', await ev('RK.Engine.scene===RK.Scenes.lobby'))
         spots = {'missions': (1100, 480), 'collection': (1540, 480), 'shop': (1170, 690), 'gacha': (1315, 690), 'eventsList': (1455, 690), 'pass': (1590, 690), 'gift': (78, 200), 'ranking': (78, 330),
-                 'friends': (78, 440), 'login': (78, 560), 'news': (78, 680), 'modes': (1470, 260), 'zrush': (760, 690), 'profile': (250, 70)}
+                 'friends': (78, 440), 'login': (78, 560), 'news': (78, 680), 'modes': (1470, 260), 'event': (760, 690), 'zrush': (395, 330), 'profile': (250, 70)}
         okn = []
         for name, (x, y) in spots.items():
             await ev("RK.Engine.setScene(RK.Scenes.lobby)"); await ev(f'RK.Engine.tap({x},{y})')
             okn.append((name, await ev(f'RK.Engine.scene===RK.Scenes.{name}')))
-        rec('Menu', 'ปุ่มทุกปุ่มบนเมนูหลักเปิดหน้าจริง (14 ปุ่ม)', all(o for _, o in okn), ', '.join(n for n, o in okn if not o) or 'ครบ')
+        rec('Menu', 'ปุ่มทุกปุ่มบนเมนูหลักเปิดหน้าจริง (15 ปุ่ม)', all(o for _, o in okn), ', '.join(n for n, o in okn if not o) or 'ครบ')
         await ev("RK.Engine.setScene(RK.Scenes.lobby)"); await ev('RK.Engine.tap(1000,260)')
         rec('Menu', 'Story Mode → คัทซีน/เลือกเมือง', await ev('RK.Engine.scene===RK.Scenes.intro || RK.Engine.scene===RK.Scenes.townSelect'))
         await ev("RK.Engine.setScene(RK.Scenes.lobby)"); await ev('RK.Engine.tap(850,480)')

@@ -8,9 +8,15 @@
   Scenes.blurBg = function (id) {
     const key = 'blur_' + id; if (A._cache[key]) return A._cache[key];
     const img = A.get(id); if (!img) return null;
-    const s = document.createElement('canvas'); s.width = 84; s.height = 47; const sx = s.getContext('2d'); sx.imageSmoothingEnabled = true; sx.drawImage(img, 0, 0, 84, 47);
-    const s2 = document.createElement('canvas'); s2.width = 418; s2.height = 235; const x2 = s2.getContext('2d'); x2.imageSmoothingEnabled = true; x2.drawImage(s, 0, 0, 418, 235);
-    return (A._cache[key] = s2);
+    // soft blur without ctx.filter (iPad Safari): shrink, enlarge in steps, then average shifted copies → no blocky mosaic on any browser
+    const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; return [c, x]; };
+    const [s, sx] = mk(105, 59); sx.drawImage(img, 0, 0, 105, 59);
+    const [m, mx] = mk(210, 118); mx.drawImage(s, 0, 0, 210, 118);
+    const [s2, x2] = mk(420, 236); x2.drawImage(m, 0, 0, 420, 236);
+    const [b, bx] = mk(420, 236); bx.drawImage(s2, 0, 0);
+    [[-4, 0], [4, 0], [0, -4], [0, 4], [-3, -3], [3, 3], [-3, 3], [3, -3]].forEach(([dx, dy], i) => { bx.globalAlpha = 1 / (i + 2); bx.drawImage(s2, dx, dy); });
+    const s3 = b;
+    return (A._cache[key] = s3);
   };
   // frame(ctx, scene, { title, bg, back, cur:[...] })
   Scenes.frame = function (ctx, o) {

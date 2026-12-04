@@ -36,3 +36,4 @@ RK.Data.atlasSheets = {
  "zombies2": "Assets/atlas/zombies2.png",
  "ui1": "Assets/atlas/ui1.png"
 };
+RK.Data.atlasSizes = {"bears1": [1995, 1827], "bears2": [2016, 470], "zombies1": [2009, 2046], "zombies2": [2033, 864], "ui1": [2046, 1086]};

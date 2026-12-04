@@ -25,7 +25,7 @@ async def main():
         await pg.evaluate("TB.setup(5); RK.Engine.manualStepping=false; RK.Engine.setScene(RK.Scenes.lobby); 1")
         await pg.wait_for_function('window.RK_ALL_LOADED===true', timeout=60000)
         await pg.wait_for_timeout(400); await pg.screenshot(path='/tmp/zr_lobby.png')
-        await tap(pg, 870, 690)
+        await tap(pg, 395, 330)
         sc = await pg.evaluate("RK.Engine.scene === RK.Scenes.zrush")
         await pg.wait_for_timeout(500)
         gift = await pg.evaluate("[RK.Eco.get('zrTicket'), !!RK.UI.modal]")

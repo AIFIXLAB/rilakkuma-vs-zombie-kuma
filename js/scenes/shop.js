@@ -130,7 +130,7 @@
           const x = bx.x + 60 + (i % 5) * 280, y = bx.y + 70 + Math.floor(i / 5) * 270, k = Math.min(1, Math.max(0, el * 3 - i * 0.35));   // reveal animation
           const g = r.got[0] || {};
           ctx.save(); ctx.translate(x + 125, y + 120); ctx.scale(Math.max(0.01, Math.abs(Math.cos((1 - k) * Math.PI / 2))), 1);
-          if (k < 0.5) { UI.box(ctx, -125, -120, 250, 240, '#8B5AA8', '#fff', 20); A.drawFit(ctx, 'UI_ICON_QUESTION', -60, -60, 120, 120); }
+          if (k < 0.5) { UI.box(ctx, -125, -120, 250, 240, '#8B5AA8', '#fff', 20); if (b.capsule) A.drawFit(ctx, r.rarity === 'Legend' ? 'ZR_CAPSULE_GOLD' : 'ZR_CAPSULE', -70, -70, 140, 140); else A.drawFit(ctx, 'UI_ICON_QUESTION', -60, -60, 120, 120); }
           else {
             UI.rarityFrame(ctx, -125, -120, 250, 240, r.rarity);
             if (r.rarity === 'Legend' || r.rarity === 'Epic') { ctx.fillStyle = r.rarity === 'Legend' ? 'rgba(255,200,40,0.35)' : 'rgba(170,90,230,0.3)'; ctx.beginPath(); ctx.arc(0, -20, 100, 0, Math.PI * 2); ctx.fill(); }
@@ -149,9 +149,16 @@
       Scenes.frame(ctx, { title: 'สุ่มกาชา', cur: b.currency === 'zrTicket' ? ['gold', 'gems', 'tickets', 'zrTicket'] : ['gold', 'gems', 'tickets', 'zticket'] });
       UI.tabs(ctx, D.gachaBanners.map(x => x.nameTH), this.tab, 30, 112, 1610, 62, i => this.tab = i);
       UI.panel(ctx, 40, 200, 1000, 700, {});
-      const bg = Scenes.blurBg('BG_SELECT_TOWN'); if (bg) { ctx.save(); UI.roundRect(ctx, 60, 220, 960, 520, 20); ctx.clip(); ctx.drawImage(bg, 60, 220, 960, 540); ctx.restore(); }
+      const bg = Scenes.blurBg(b.bg || 'BG_SELECT_TOWN'); if (bg) { ctx.save(); UI.roundRect(ctx, 60, 220, 960, 520, 20); ctx.clip(); ctx.drawImage(bg, 60, 220, 960, 540); ctx.restore(); }
       const art = b.pool === 'characters' ? (b.feature || b.rateUp || ['ANI_DEER', 'HW_ZAPPER_KUMA', 'ATK_CHOCO_KUMA']).slice(0, 3).map(id => D.characters[id].asset) : b.pool === 'zombies' ? ['BOSS_GIANT_ZOMBIE_KUMA', 'ZOM_SAMURAI', 'ZOM_GHOST'] : b.pool === 'costumes' ? null : ['UI_ICON_MYSTERY_BOX', 'UI_ICON_CRYSTAL', 'UI_ICON_RAINBOW_SUGAR'];
-      if (art) art.forEach((a, i) => A.fitImg(ctx, A.get(a), 120 + i * 290, 260 + (i === 1 ? -20 : 20), 260, 400, true));
+      if (b.id === 'ZR') {   // Zombie Rush: the 8 gachapon machines (user art) with the featured heroes in front
+        D.zrHeroes.forEach((id, i) => { const own = RK.Save.isOwned(id), x = 72 + i * 118, bob = Math.sin(performance.now() / 500 + i) * 3;
+          A.fitImg(ctx, A.get(D.zrMachines[id]), x, 236 + bob, 112, 168, true);
+          ctx.save(); ctx.globalAlpha = 0.95; A.fitImg(ctx, A.get(D.characters[id].asset), x + 50, 340 + bob, 64, 64, true); ctx.restore();
+          if (own) UI.text(ctx, '✓', x + 100, 350, { size: 22, color: '#3E9A2B' }); });
+        art.forEach((a, i) => A.fitImg(ctx, A.get(a), 150 + i * 270, 410 + (i === 1 ? -14 : 10), 240, 270, true));
+        ['ZR_CAPSULE', 'ZR_CAPSULE_GOLD', 'ZR_CAPSULE'].forEach((c, i) => A.fitImg(ctx, A.get(c), [86, 930, 880][i], [600, 590, 650][i], 70, 70, true));
+      } else if (art) art.forEach((a, i) => A.fitImg(ctx, A.get(a), 120 + i * 290, 260 + (i === 1 ? -20 : 20), 260, 400, true));
       else ['CS_GOLD', 'CS_SAKURA', 'CS_SHADOW'].forEach((c, i) => A.fitImg(ctx, A.skin(['ATK_DONUT_KUMA', 'ATK_DONUT_KORI', 'ATK_KITCHEN_07'][i], c), 120 + i * 290, 280, 260, 380, true));
       UI.text(ctx, b.nameTH, 540, 700, { size: 42, color: '#FFE14D' });
       UI.para(ctx, b.desc, 80, 760, 920, { size: 22 });

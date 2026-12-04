@@ -44,7 +44,8 @@
         [R(1009, 403, 204, 170), go(Scenes.missions)],
         [R(1224, 403, 213, 170), go(Scenes.collection, { upgrade: true })],
         [R(1447, 403, 210, 170), go(Scenes.collection)],
-        [R(649, 600, 442, 187), go(Scenes.zrush, {})],   // ★ Zombie Rush event banner (v1.4) — other events: the events button
+        [R(649, 600, 442, 187), go(Scenes.event, { id: RK.EventsSys.active().id })],
+        [R(170, 250, 450, 168), go(Scenes.zrush, {})],   // ★ Zombie Rush event sign (v1.4.1) — its own board beside the house
         [R(1104, 616, 133, 157), go(Scenes.shop)],
         [R(1251, 616, 129, 157), go(Scenes.gacha)],
         [R(1391, 616, 129, 157), go(Scenes.eventsList)],
@@ -81,13 +82,24 @@
       UI.btn(ctx, { x: 1380, y: 842, w: 175, h: 64, label: lg.canClaim ? 'รับได้แล้ว!' : 'รับแล้ว ✓', color: lg.canClaim ? 'yellow' : 'gray', forcePill: true, size: 22 }, go(Scenes.login));
       // badges for claimables
       Scenes.dot(ctx, 1200, 418, RK.Missions.claimable()); Scenes.dot(ctx, 1640, 630, RK.Pass.claimable()); Scenes.dot(ctx, 130, 520, lg.canClaim ? 1 : 0);
-      // ★ Zombie Rush event banner (user art) over the painted event panel
-      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300);
-      ctx.fillStyle = '#3A1550'; UI.roundRect(ctx, 652, 603, 436, 181, 20); ctx.fill();
-      ctx.save(); UI.roundRect(ctx, 658, 609, 424, 169, 16); ctx.clip(); A.drawFit(ctx, 'ZR_BANNER', 658, 609, 424, 141); ctx.restore();
-      ctx.fillStyle = `rgba(255,111,181,${0.75 + 0.25 * pulse})`; UI.roundRect(ctx, 700, 748, 340, 34, 17); ctx.fill();
-      UI.text(ctx, 'แตะเพื่อเล่น ♾ เดี่ยว / ออนไลน์', 870, 765, { size: 20, color: '#fff', outlineColor: '#7A1F55' });
-      ctx.strokeStyle = `rgba(255,225,77,${0.5 + 0.5 * pulse})`; ctx.lineWidth = 4; UI.roundRect(ctx, 652, 603, 436, 181, 20); ctx.stroke();
+      const ev = RK.EventsSys.active();
+      // live event banner (covers the painted Halloween example text)
+      ctx.fillStyle = '#5B2C7A'; UI.roundRect(ctx, 664, 614, 270, 156, 18); ctx.fill();
+      ctx.fillStyle = '#7B3FA0'; UI.roundRect(ctx, 672, 622, 254, 140, 14); ctx.fill();
+      UI.text(ctx, 'กิจกรรมพิเศษ!', 799, 646, { size: 22, color: '#FFB3D9' });
+      UI.text(ctx, ev.nameTH, 799, 690, { size: 34, color: '#FFE14D', outlineColor: '#3a1a40', maxW: 240 });
+      UI.text(ctx, 'เหลือ ' + Math.ceil((RK.EventsSys.endsAt() - Date.now()) / 86400000) + ' วัน · แตะเพื่อเล่น', 799, 738, { size: 16, outline: false, color: '#fff' });
+      ctx.fillStyle = '#FFF4DE'; UI.roundRect(ctx, 936, 640, 140, 135, 20); ctx.fill();
+      A.fitImg(ctx, A.get(ev.banner), 940, 640, 132, 130, true);
+      // ★ Zombie Rush: separate event sign beside the house (does not cover any painted button)
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300), bob = Math.sin(performance.now() / 600) * 3, zx = 170, zy = 250 + bob;
+      ctx.fillStyle = 'rgba(40,10,60,0.35)'; UI.roundRect(ctx, zx + 6, zy + 8, 450, 168, 20); ctx.fill();
+      ctx.fillStyle = '#3A1550'; UI.roundRect(ctx, zx, zy, 450, 168, 20); ctx.fill();
+      ctx.save(); UI.roundRect(ctx, zx + 6, zy + 6, 438, 146, 16); ctx.clip(); A.drawFit(ctx, 'ZR_BANNER', zx + 6, zy + 6, 438, 146); ctx.restore();
+      ctx.fillStyle = `rgba(255,111,181,${0.8 + 0.2 * pulse})`; UI.roundRect(ctx, zx + 60, zy + 140, 330, 34, 17); ctx.fill();
+      UI.text(ctx, 'แตะเพื่อเล่น ♾ เดี่ยว / ออนไลน์', zx + 225, zy + 157, { size: 19, color: '#fff', outlineColor: '#7A1F55' });
+      ctx.strokeStyle = `rgba(255,225,77,${0.5 + 0.5 * pulse})`; ctx.lineWidth = 4; UI.roundRect(ctx, zx, zy, 450, 168, 20); ctx.stroke();
+      UI.box(ctx, zx + 370, zy - 14, 92, 36, '#FF3B6B', '#fff', 18); UI.text(ctx, 'NEW!', zx + 416, zy + 4, { size: 20, color: '#fff' });
     }
   });
   Scenes.openStory = function () {

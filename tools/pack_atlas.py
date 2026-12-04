@@ -64,4 +64,6 @@ with open(f'{OUT}/data/assets.js', 'w') as fh:
     fh.write('RK.Data.assetFiles = ' + json.dumps(files, indent=1) + ';\n')
     fh.write('RK.Data.atlas = ' + json.dumps(atlas) + ';\n')
     fh.write('RK.Data.atlasSheets = ' + json.dumps(sheets, indent=1) + ';\n')
+    # exact pixel size of every sheet: the game checks it after loading, so an old cached / not-uploaded sheet is detected
+    fh.write('RK.Data.atlasSizes = ' + json.dumps({n: list(Image.open(f'{OUT}/{p}').size) for n, p in sheets.items()}) + ';\n')
 print('sheets:', {n: Image.open(f'{OUT}/{p}').size for n, p in sheets.items()}, 'sprites:', len(atlas), 'jpg:', len(files))

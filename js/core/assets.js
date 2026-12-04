@@ -29,15 +29,25 @@
         if (!jobs.length) return finish();
         jobs.forEach(j => {
           const img = new Image();
-          img.onload = () => { if (j.sheet) sheetImgs[j.sheet] = img; else this.images[j.id] = img; tick(); };
+          const want = j.sheet && (RK.Data.atlasSizes || {})[j.sheet], ver = (RK.Data.config && RK.Data.config.version) || '1';
+          let retried = false;
+          img.onload = () => {
+            // an atlas sheet that is not the size data/assets.js expects is an OLD file (browser cache / not uploaded):
+            // cutting it with the new map gives broken pictures → fetch it again bypassing every cache, then warn
+            if (want && (img.naturalWidth !== want[0] || img.naturalHeight !== want[1])) {
+              if (!retried) { retried = true; img.src = j.src + '?v=' + ver + '&r=' + Date.now(); return; }
+              this.staleSheets.push(j.sheet); console.warn('Atlas sheet has the wrong size (old file?)', j.src, img.naturalWidth, img.naturalHeight, 'expected', want);
+            }
+            if (j.sheet) sheetImgs[j.sheet] = img; else this.images[j.id] = img; tick();
+          };
           img.onerror = () => { this.failed.push(j.id || j.sheet); console.warn('Asset failed', j.src); tick(); };
-          img.src = j.src;
+          img.src = j.src + '?v=' + ver;   // version tag: an update never mixes new atlas maps with old cached sheets
         });
         function tick() { done++; onProgress && onProgress(done / jobs.length); if (done === jobs.length) finish(); }
       });
     },
     // ---- recolours built with canvas blend modes (no pixel reads, no ctx.filter — works on iPad Safari) ----
-    _cache: {},
+    _cache: {}, staleSheets: [],
     TINTS: { choco: ['#6B3A1E', 0.75], red: ['#E8434B', 0.6], green: ['#4FC45A', 0.7], blue: ['#3AA0F0', 0.7], cream: ['#FFE9B0', 0.6], fire: ['#FF6A1A', 0.7], pink: ['#FF7FB8', 0.6],
       ice: ['#9BE3FF', 0.75], purple: ['#A34FE8', 0.75], dark: ['#3A3A44', 0.6], gold: ['#FFC21A', 0.7], rainbow: ['#FF4FD8', 0.55] },
     recolor(id, color, amount, dark) {
