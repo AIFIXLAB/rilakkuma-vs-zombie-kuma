@@ -49,7 +49,7 @@
         case 'skill': b.useSkill(a.key, a.row, a.pid); break;
         case 'zdeploy': b.vsDeploy(a.zid, a.row); break;
         case 'cashout': b.cashOut(); break;
-        case 'speed': b.speed = a.v === 2 ? 2 : 1; b.banner = { text: `ความเร็ว ×${b.speed}`, sub: 'เจ้าของห้องปรับความเร็ว', t: 1.2, final: false }; break;
+        case 'speed': b.speed = a.v === 3 ? 3 : a.v === 2 ? 2 : 1; b.banner = { text: `ความเร็ว ×${b.speed}`, sub: 'เจ้าของห้องปรับความเร็ว', t: 1.2, final: false }; break;
       }
     },
     // ---- called by Battle.update once per fixed step ----

@@ -1,4 +1,4 @@
-# RILAKKUMA vs ZOMBIE KUMA — Version 1.4.4
+# RILAKKUMA vs ZOMBIE KUMA — Version 1.4.5
 
 เกม Tower Defense แนวตั้งฉากบน iPad (แนวนอน) — HTML5 Canvas + JavaScript ล้วน ไม่มี build, ไม่มี npm
 ใช้ภาพจากชุด `kumazombie.zip` ของผู้ใช้เท่านั้น (ไม่ได้วาดภาพแทน) · เพลงประกอบแต่งสดแบบ generative
@@ -90,7 +90,7 @@ js/net/               net.js (การเชื่อมต่อ/รหัส�
 js/scenes/            menus, collection, shop, missions, modes, online (สร้าง/เข้าห้อง)
 Assets/atlas/         ภาพ sprite รวมแผ่น · Assets/Maps|Backgrounds|Cutscenes = ภาพเต็มจอ
 docs/                 ASSET_REPORT.md, TESTING_REPORT.md
-tests/                full_test.py (ทุกระบบ), new6_test.py (ตัวใหม่), online_test.py (ออนไลน์ 2 หน้าต่าง), sync_test.py (สองจอพร้อมกัน), zr_test.py / zr_online_test.py (อีเว้นท์ Zombie Rush), savexfer_test.py / cloudsave_test.py + cloud_server.mjs (ย้ายเซฟ / เซฟออนไลน์), harness.js
+tests/                full_test.py (ทุกระบบ), online_test.py (ออนไลน์ 2 หน้าต่าง), sync_test.py (สองจอพร้อมกัน), zr_test.py / zr_online_test.py (อีเว้นท์ Zombie Rush), savexfer_test.py / cloudsave_test.py + cloud_server.mjs (ย้ายเซฟ / เซฟออนไลน์), harness.js
 tools/                pack_atlas.py (รวมภาพเป็น atlas), build_assets.py (ตัดภาพจากไฟล์ต้นฉบับ)
 ```
 
@@ -103,12 +103,12 @@ tools/                pack_atlas.py (รวมภาพเป็น atlas), buil
 python3 -m http.server 8765 &
 pip install playwright
 python3 tests/full_test.py      # 68 รายการ: ทุกเมนู, หมุน/ขาย, กับดัก, ร้านค้า, กาชา, ภารกิจ, ทุกโหมด, เซฟ
-python3 tests/new6_test.py      # ตัวใหม่ 6 ตัว ยิงโดนเป้าที่ควรโดน/ไม่โดนเป้าที่ไม่ควรโดน
 python3 tests/heroes_test.py    # ท่าโจมตีใหม่ v1.2 (3 แถวหน้า, ฟาด 3 แถว, ระเบิด, ยิงรัว)
 python3 tests/online_bg_test.py # ออนไลน์เวลาจริง: พับจอ, ค้าง 26 วิ, เร่งตาม, สถานะตรงกัน
 python3 tests/coop_endless_test.py # CO-OP ไม่รู้จบออนไลน์: รางวัลสะสม, จบพร้อมกัน, ทั้งสองคนได้ของ
 python3 tests/zr_test.py && python3 tests/zr_online_test.py  # อีเว้นท์ Zombie Rush เดี่ยว/ออนไลน์
 python3 tests/savexfer_test.py  # ย้ายเซฟด้วยรหัส (ส่งตรง) + ไฟล์เซฟ
+python3 tests/speed_auto_test.py # ความเร็ว ×3 + สกิลทีม AUTO (ออฟไลน์/ออนไลน์)
 node tests/cloud_server.mjs . 8770 & node tests/cloud_server.mjs . 8771 nostore & python3 tests/cloudsave_test.py  # เซฟออนไลน์ (Blob จำลอง)
 python3 tests/online_v13_test.py # ความเร็วเฉพาะเจ้าของห้อง, ขายตัวของอีกคน, การ์ดครบทีม, ตัดเน็ต 25 วิแล้วต่อใหม่, รางวัลไม่หาย
 python3 tests/online_test.py    # ออนไลน์: 2 หน้าต่าง สร้าง/เข้าห้อง, CO-OP, VS, หลุด, ข้อมูลไม่ตรง (23 รายการ)
@@ -120,6 +120,7 @@ python3 tests/online_test.py    # ออนไลน์: 2 หน้าต่า
 - **ซิงก์แบบ Lockstep:** ทั้งสองเครื่องรันเกมเดียวกันจาก seed เดียวกัน ส่งกันแค่ "คำสั่ง" (วางตัว ขาย หมุน กับดัก เก็บโดนัท สกิล ปล่อยซอมบี้) ทุก 0.1 วิ · คำสั่งมีผลหลังแตะ ~0.3 วิ เท่ากันทั้งสองเครื่อง
 - ตรวจ "ข้อมูลไม่ตรงกัน" ทุก 3 วิ ถ้าพบจะขึ้นแจ้งบนจอ (ไม่ซ่อน) · อีกฝ่ายหลุด/ปิดเกม → แจ้ง "การเชื่อมต่อขาด" เกมจบแบบไม่นับผล
 - **v1.2.3 แก้บั๊ก "ค้างที่รอข้อมูลจากอีกเครื่อง แล้วหลุด"**: (1) เกมเดินต่อแม้แท็บถูกซ่อน/พับจอ/หน้าต่างถูกบัง (ตัวจับเวลาใน Web Worker) (2) ข้อความใหญ่ตอนเริ่มเกมแบ่งส่งเป็นชิ้น 8 KB (3) เครื่องที่ช้ากว่าเร่งตามทัน (4) ไม่ตัดว่าหลุดตราบที่ยังได้สัญญาณจากอีกเครื่อง — แสดงเหตุผล + ปุ่มออกจากห้องหลังรอ 8 วิ · **ทั้งสองเครื่องต้องรีเฟรชให้เป็นเวอร์ชันเดียวกัน**
+- **v1.4.5:** ความเร็วเกม **×1 → ×2 → ×3** (ปุ่มเดิม แตะวน · ตั้งค่าเริ่มต้นได้ · ออนไลน์เจ้าของห้องปรับ) · **สกิลทีม AUTO**: แตะปุ่ม AUTO ในช่องสกิลทีม → เลือก อัตโนมัติ (เลือกสกิลที่เหมาะเอง) / คุมะถล่ม / หยุดเวลา / ปิกนิกฟื้นพลัง / ปิด → เกจเต็มแล้วใช้เองเมื่อคุ้ม (ถล่มแถวที่ซอมบี้เยอะหรือมีบอส · หยุดเวลาเมื่อซอมบี้ใกล้ฐาน · ฟื้นพลังเมื่อทีมเจ็บ · เกจเต็ม 3 ช่องใช้ทันที) จำค่าไว้ทุกด่าน ใช้ได้ทั้งออนไลน์
 - **v1.4.4 — ☁ เซฟออนไลน์ด้วยรหัส 6 หลัก (Vercel Blob):** ตั้งค่า → ย้ายเซฟ → แท็บ "เซฟออนไลน์" (หรือปุ่มหน้าแรก) · กด "บันทึกเซฟขึ้นเว็บ" → อีกเครื่องกด "โหลดเซฟด้วยรหัส" ใส่เลขเดียวกัน → ยืนยัน (ไม่ต้องเปิดพร้อมกัน) · รหัสสุ่มหรือตั้งเอง · เครื่องที่โหลดแล้วบันทึกทับรหัสเดิมได้ (ซิงค์ไปกลับ) · คนอื่นใช้รหัสซ้ำเขียนทับไม่ได้ · ไฟล์ `api/cloudsave.js` + `package.json`
 
 ### เปิดเซฟออนไลน์บน Vercel (ทำครั้งเดียว)

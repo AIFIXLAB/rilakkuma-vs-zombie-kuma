@@ -347,7 +347,7 @@
         row('คุณภาพกราฟิก / ความละเอียด', b.y + 100);
         ['low', 'medium', 'high'].forEach((q, i) => UI.btn(ctx, { x: cx + i * 180, y: b.y + 120, w: 170, h: 56, label: { low: 'ประหยัด', medium: 'กลาง', high: 'สูง' }[q], color: s.graphics === q ? 'pink' : 'gray', forcePill: true, size: 22 }, () => { s.graphics = q; RK.Save.save('settings'); E.resize(); }));
         row('ความเร็วเกมเริ่มต้น', b.y + 210);
-        [1, 2].forEach((v, i) => UI.btn(ctx, { x: cx + i * 180, y: b.y + 230, w: 170, h: 56, label: '×' + v, color: s.battleSpeed === v ? 'pink' : 'gray', forcePill: true, size: 22 }, () => { s.battleSpeed = v; RK.Save.save('settings'); }));
+        [1, 2, 3].forEach((v, i) => UI.btn(ctx, { x: cx + i * 180, y: b.y + 230, w: 170, h: 56, label: '×' + v, color: s.battleSpeed === v ? 'pink' : 'gray', forcePill: true, size: 22 }, () => { s.battleSpeed = v; RK.Save.save('settings'); }));
         // big bright mouse cursor (js/core/cursor.js) — for playing with a mouse on PC/Mac
         row('เคอร์เซอร์เมาส์ (ขนาด / สี)', b.y + 312);
         [['normal', 'ปกติ'], ['big', 'ใหญ่'], ['huge', 'ใหญ่มาก']].forEach(([v, l], i) => UI.btn(ctx, { x: cx + i * 150, y: b.y + 330, w: 140, h: 52, label: l, color: (s.cursorSize || 'big') === v ? 'pink' : 'gray', forcePill: true, size: 22 }, () => { s.cursorSize = v; RK.Save.save('settings'); }));

@@ -45,6 +45,11 @@
       if (b.result) return View.tapResult(b, x, y);
       for (const h of (b._hud || [])) if (U.inRect(x, y, h.r)) { h.fn(); return; }
       if (b.state !== 'play' && b.state !== 'intro') return;
+      // AUTO skill picker
+      if (b.autoPick) {
+        for (const o of b.autoPick.opts) if (U.inRect(x, y, o.r)) { const st = RK.Save.data.settings; st.autoSkill = o.key === 'OFF' ? null : o.key; RK.Save.saveSoon('auto-skill'); UI.toast(o.key === 'OFF' ? 'ปิดสกิลอัตโนมัติ' : 'สกิลอัตโนมัติ: ' + o.label); }
+        b.autoPick = null; return;
+      }
       // skill picker
       if (b.skillPick) {
         for (const o of b.skillPick.opts) if (U.inRect(x, y, o.r)) { const k = o.key, pid = b.skillPick.pid; b.skillPick = null; if (D.teamSkills[k].target === 'row') { b.skillTarget = { key: k, pid }; UI.toast('แตะแถวที่ต้องการถล่ม'); } else b.useSkill(k, null, pid); return; }
@@ -195,6 +200,7 @@
       }
       if (b.popup) View.drawPopup(b, ctx);
       if (b.skillPick) View.drawSkillPick(b, ctx);
+      if (b.autoPick) View.drawAutoPick(b, ctx);
       if (b.boss && !b.boss.dying) View.drawBossBar(b, ctx);
       if (b.state === 'intro') View.drawIntro(b, ctx);
       if (b.banner) View.drawBanner(b, ctx);
@@ -360,6 +366,23 @@
 
     // ---------------- HUD ----------------
     hudBtn(b, r, fn) { b._hud.push({ r, fn }); },
+    SPEED_COL: { 1: 'blue', 2: 'pink', 3: 'yellow' },
+    // ×1 → ×2 → ×3 → ×1 (online: only the room owner, sent through lockstep so both devices change on the same turn)
+    cycleSpeed(b) {
+      if (b.net) {   // a second tap before the first command lands continues from the requested speed, not the old one
+        if (RK.Net.role !== 'host') return UI.toast('เจ้าของห้องเป็นคนปรับความเร็ว ×1/×2/×3');
+        const from = b._speedWant && b._speedWantT > performance.now() ? b._speedWant : b.speed, nx = from >= 3 ? 1 : from + 1;
+        b._speedWant = nx; b._speedWantT = performance.now() + 1500; return b.net.local('speed', { v: nx });
+      }
+      const next = b.speed >= 3 ? 1 : b.speed + 1;
+      b.speed = next; RK.Save.data.settings.battleSpeed = b.speed; RK.Save.saveSoon('speed');
+    },
+    // AUTO team skill picker: which skill fires by itself when the gauge is full (saved in settings)
+    AUTO_OPTS: [['SMART', 'อัตโนมัติ (เลือกเอง)', 'UI_ICON_ROCKET'], ['STRIKE', null], ['FREEZE', null], ['HEAL', null], ['OFF', 'ปิดออโต้', null]],
+    openAutoPick(b) {
+      const opts = View.AUTO_OPTS.map(([k, label, icon], i) => ({ key: k, label: label || D.teamSkills[k].nameTH, icon: icon || (D.teamSkills[k] && D.teamSkills[k].icon), r: R(W() / 2 - 400 + i * 162, 300, 150, 190) }));
+      b.autoPick = { opts };
+    },
     drawHUD(b, ctx) {
       const d = R(14, 12, 250, 92); UI.panel(ctx, d.x, d.y, d.w, d.h, { r: 24 });
       A.drawFit(ctx, 'DONUT_NORMAL', d.x + 14, d.y + 12, 68, 68);
@@ -392,17 +415,15 @@
       ctx.fillStyle = '#FF7FB0'; UI.roundRect(ctx, w.x + 26, w.y + 60, Math.max(8, (w.w - 52) * U.clamp(pk, 0, 1)), 14, 7); ctx.fill();
       // skill gauge
       const sg = R(1134, 12, 290, 92); UI.panel(ctx, sg.x, sg.y, sg.w, sg.h, { r: 24 });
-      UI.text(ctx, 'สกิลทีม', sg.x + 60, sg.y + 46, { size: 20, color: '#8B5A2B', outline: false });
+      const au = RK.Save.data.settings.autoSkill, ab = R(sg.x + 10, sg.y + 14, 104, 64);
+      UI.button(ctx, Object.assign({ label: au ? 'AUTO' : 'สกิล', color: au ? 'green' : 'gray', size: au ? 24 : 22, forcePill: true }, ab));
+      if (au) { const ic = au === 'SMART' ? 'UI_ICON_ROCKET' : D.teamSkills[au].icon; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ab.x + ab.w - 8, ab.y + 6, 17, 0, Math.PI * 2); ctx.fill(); A.drawFit(ctx, ic, ab.x + ab.w - 22, ab.y - 8, 28, 28); }
+      View.hudBtn(b, ab, () => View.openAutoPick(b));
       for (let i = 0; i < 3; i++) { const f = U.clamp(b.skill.gauge - i, 0, 1); const cx = sg.x + 140 + i * 50; ctx.fillStyle = '#5a3212'; ctx.beginPath(); ctx.arc(cx, sg.y + 46, 20, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = f >= 1 ? '#FF7FE0' : '#B58ACB'; ctx.beginPath(); ctx.moveTo(cx, sg.y + 46); ctx.arc(cx, sg.y + 46, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); ctx.fill(); }
       const sp = R(1440, 14, 100, 86), pa = R(1556, 14, 100, 86);
-      UI.button(ctx, Object.assign({ label: b.speed === 2 ? '×2' : '×1', color: b.speed === 2 ? 'pink' : 'blue', size: 36, forcePill: true }, sp));
+      UI.button(ctx, Object.assign({ label: '×' + b.speed, color: View.SPEED_COL[b.speed] || 'blue', size: 36, forcePill: true }, sp));
       UI.button(ctx, Object.assign({ label: 'II', color: 'yellow', size: 38, forcePill: true }, pa));
-      View.hudBtn(b, sp, () => {
-        if (b.net) {   // online: only the room owner changes the speed, for both devices at once
-          if (RK.Net.role !== 'host') return UI.toast('เจ้าของห้องเป็นคนปรับความเร็ว ×1/×2');
-          return b.net.local('speed', { v: b.speed === 1 ? 2 : 1 });
-        }
-        b.speed = b.speed === 1 ? 2 : 1; RK.Save.data.settings.battleSpeed = b.speed; RK.Save.saveSoon('speed'); });
+      View.hudBtn(b, sp, () => View.cycleSpeed(b));
       if (b.net && RK.Net.role !== 'host') { ctx.fillStyle = 'rgba(0,0,0,0.35)'; UI.roundRect(ctx, sp.x, sp.y, sp.w, sp.h, 30); ctx.fill(); UI.text(ctx, '🔒', sp.x + sp.w - 14, sp.y + 14, { size: 18 }); }
       View.hudBtn(b, pa, () => b.openPause());
       if (b.mode === 'coop' && b.net) UI.text(ctx, b.localPid ? 'P2' : 'P1', 30, 765, { size: 22, color: b.localPid ? '#FF9B9B' : '#7FD7FF' });
@@ -428,7 +449,7 @@
       UI.text(ctx, 'VS', tm.x + 270, tm.y + 46, { size: 40, color: '#FF7FB0' });
       const pa = R(976, 14, 100, 86), sp = R(1090, 14, 100, 86);
       UI.button(ctx, Object.assign({ label: 'II', color: 'yellow', size: 38, forcePill: true }, pa)); View.hudBtn(b, pa, () => b.openPause());
-      UI.button(ctx, Object.assign({ label: b.speed === 2 ? '×2' : '×1', color: b.speed === 2 ? 'pink' : 'blue', size: 36, forcePill: true }, sp)); View.hudBtn(b, sp, () => { if (b.net) { if (RK.Net.role !== 'host') return UI.toast('เจ้าของห้องเป็นคนปรับความเร็ว ×1/×2'); return b.net.local('speed', { v: b.speed === 1 ? 2 : 1 }); } b.speed = b.speed === 1 ? 2 : 1; });
+      UI.button(ctx, Object.assign({ label: '×' + b.speed, color: View.SPEED_COL[b.speed] || 'blue', size: 36, forcePill: true }, sp)); View.hudBtn(b, sp, () => View.cycleSpeed(b));
       UI.text(ctx, v.zombieCtl === 'cpu' ? 'ZOMBIE: CPU' : 'P2 ZOMBIE', 220, 765, { size: 22, color: '#D18BFF' });
       UI.text(ctx, v.bearCtl === 'cpu' ? 'BEAR: CPU' : 'P1 BEAR', 1450, 765, { size: 22, color: '#7FD7FF' });
       if (b.t < 90 && !v.bossUsed) UI.text(ctx, `บอสพร้อมใน ${Math.ceil(90 - b.t)} วิ`, 780, 130, { size: 20 });
@@ -479,6 +500,20 @@
     },
     drawPopup(b, ctx) {
       for (const o of b.popup.btns) UI.button(ctx, { label: o.label, color: o.color, forcePill: true, x: o.r.x, y: o.r.y, w: o.r.w, h: o.r.h, size: 22 });
+    },
+    drawAutoPick(b, ctx) {
+      ctx.fillStyle = 'rgba(30,15,10,0.55)'; ctx.fillRect(0, 0, W(), H());
+      UI.text(ctx, 'ตั้งสกิลทีมอัตโนมัติ — เกจเต็มแล้วใช้เอง ไม่ต้องกด', W() / 2, 262, { size: 30, color: '#FFE14D' });
+      const cur = RK.Save.data.settings.autoSkill || 'OFF';
+      for (const o of b.autoPick.opts) {
+        const on = o.key === cur; UI.panel(ctx, o.r.x, o.r.y, o.r.w, o.r.h, { r: 20, border: on ? '#FF5E9A' : undefined });
+        if (on) { ctx.strokeStyle = '#FF5E9A'; ctx.lineWidth = 6; UI.roundRect(ctx, o.r.x - 3, o.r.y - 3, o.r.w + 6, o.r.h + 6, 22); ctx.stroke(); }
+        if (o.icon) A.drawFit(ctx, o.icon, o.r.x + 30, o.r.y + 16, o.r.w - 60, 76); else UI.text(ctx, '✋', o.r.x + o.r.w / 2, o.r.y + 56, { size: 50 });
+        const parts = o.label.split(' ('); UI.text(ctx, parts[0], o.r.x + o.r.w / 2, o.r.y + 118, { size: 20, color: '#6B3F1C', outline: false, maxW: o.r.w - 14 });
+        if (parts[1]) UI.text(ctx, '(' + parts[1], o.r.x + o.r.w / 2, o.r.y + 144, { size: 16, color: '#9A6A3A', outline: false, maxW: o.r.w - 14 });
+        if (on) UI.text(ctx, '✓ ใช้อยู่', o.r.x + o.r.w / 2, o.r.y + o.r.h - 18, { size: 16, color: '#FF5E9A', outline: false });
+      }
+      UI.text(ctx, 'อัตโนมัติ: ถล่มแถวที่ซอมบี้เยอะ/มีบอส · หยุดเวลาเมื่อซอมบี้ใกล้ฐาน · ฟื้นพลังเมื่อทีมเจ็บ · เกจเต็ม 3 ช่องจะใช้ทันทีไม่ให้เสียเปล่า', W() / 2, 530, { size: 19, color: '#fff', maxW: 1300 });
     },
     drawSkillPick(b, ctx) {
       for (const o of b.skillPick.opts) {

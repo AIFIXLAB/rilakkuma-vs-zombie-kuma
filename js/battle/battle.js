@@ -335,6 +335,41 @@
       this.fx('upgrade', u); RK.Audio.play('upgrade'); UI.toast(`อัปเกรดเครื่องเป็น Lv.${u.level}!`);
       return true;
     },
+    // ---- AUTO team skill (v1.4.5): the player picks a skill (or SMART) once; it fires by itself when the gauge allows.
+    // Runs on the player's own device and goes through useSkill → online it is an ordinary lockstep command.
+    autoSkillTick(dt) {
+      const want = RK.Save.data.settings.autoSkill;
+      if (!want || this.state !== 'play' || this.mode === 'vs' && this.vs && this.vs.bearCtl !== 'human') return;
+      this.autoT = (this.autoT || 0) - dt; if (this.autoT > 0 || this.skill.gauge < 1) return;
+      this.autoT = 0.5;
+      const pick = this.autoChoose(want);
+      if (!pick) return;
+      this.autoT = 2.5;   // give the command time to land (online) before thinking again
+      const pid = this.net ? this.localPid : 0;
+      if (this.useSkill(pick.key, pick.row, pid) !== false) this.addDmgText(RK.Engine.W / 2, 200, 'AUTO: ' + D.teamSkills[pick.key].nameTH, '#7CFF7A', 30);
+    },
+    autoChoose(want) {
+      const Z = this.zombies.filter(z => !z.dying && !z.dead && z.state !== 'dead'), full = this.skill.gauge >= 2.95;
+      if (!Z.length) return null;
+      const rows = this.grid.rows, sc = new Array(rows).fill(0);
+      Z.forEach(z => { if (z.row >= 0 && z.row < rows) sc[z.row] += (z.hp + (z.armorHp || 0) + (z.shieldHp || 0)) * (1 + Math.max(0, (this.cols - z.x)) / this.cols) * (z.data.isBoss || z.data.miniBoss ? 3 : 1); });
+      const best = sc.indexOf(Math.max(...sc)), inBest = Z.filter(z => z.row === best).length, boss = Z.some(z => z.data.isBoss || z.data.miniBoss);
+      const near = Z.filter(z => z.x < 2.5).length;
+      const hurt = this.units.filter(u => !u.dying && !u.isFactory), avg = hurt.length ? hurt.reduce((a, u) => a + u.hp / u.maxHp, 0) / hurt.length : 1;
+      const base = this.baseHp / this.baseMax;
+      const ok = {
+        STRIKE: inBest >= 3 || (boss && Z.some(z => z.row === best && (z.data.isBoss || z.data.miniBoss))) || (full && inBest >= 1),
+        FREEZE: near >= 2 || Z.length >= 8 || (boss && Z.some(z => (z.data.isBoss || z.data.miniBoss) && z.x < this.cols * 0.6)) || (full && Z.length >= 3),
+        HEAL: avg < 0.6 || base < 0.7 || (full && (avg < 0.9 || base < 0.95))
+      };
+      if (want !== 'SMART') return ok[want] ? { key: want, row: best } : null;
+      if (ok.HEAL && (avg < 0.45 || base < 0.5)) return { key: 'HEAL' };
+      if (near >= 2 && ok.FREEZE) return { key: 'FREEZE' };
+      if (ok.STRIKE) return { key: 'STRIKE', row: best };
+      if (ok.FREEZE) return { key: 'FREEZE' };
+      if (ok.HEAL) return { key: 'HEAL' };
+      return null;
+    },
     // ---- team skills (doc 16 Skill Buttons) ----
     useSkill(key, row, pid) {
       if (this.net && !this.net.applying) return this.net.local('skill', { key, row, pid: pid || 0 });
@@ -401,8 +436,9 @@
       this.updateMusic();
       if (this.banner) { this.banner.t -= dt; if (this.banner.t <= 0) this.banner = null; }
       if (this.result) { this.result.t += dt; return; }
+      if (!this.paused && !RK.UI.modal && !this.autoPick) this.autoSkillTick(dt);
       if (this.net) { this.net.tick(dt); return; }   // online: advance only when both players' commands for this turn are known
-      if (this.paused || RK.UI.modal) return;
+      if (this.paused || RK.UI.modal || this.autoPick) return;
       this.stepCore(dt);
     },
     stepCore(dt) {
