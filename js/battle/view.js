@@ -246,12 +246,12 @@
         if (e.anim.spawn > 0) { const k = 1 - e.anim.spawn / 0.35; sx *= 0.6 + 0.4 * k; sy *= 0.6 + 0.4 * k + Math.sin(k * Math.PI) * 0.15; }
         if (e.isFactory && e.ejectAnim > 0) sy *= 1 + Math.sin(e.ejectAnim / 0.6 * Math.PI) * 0.08;
         if (e.status.stun || e.status.freeze) rot = Math.sin(b.t * 20) * 0.05;
-        if (e.data.aura && !e.isFactory) {   // special heroes: pulsing coloured aura + orbiting sparkles (gold = Legend)
+        if (e.data.glow && !e.isFactory) {   // special heroes: pulsing coloured aura + orbiting sparkles (gold = Legend)
           const pu = 0.5 + Math.sin(b.t * 3 + e.anim.idlePhase) * 0.5, g = ctx.createRadialGradient(0, -h * 0.4, 4, 0, -h * 0.4, w * 0.62);
-          g.addColorStop(0, e.data.aura + 'AA'); g.addColorStop(0.6, e.data.aura + '44'); g.addColorStop(1, e.data.aura + '00');
+          g.addColorStop(0, e.data.glow + 'AA'); g.addColorStop(0.6, e.data.glow + '44'); g.addColorStop(1, e.data.glow + '00');
           ctx.fillStyle = g; ctx.globalAlpha = 0.65 + pu * 0.35; ctx.beginPath(); ctx.ellipse(0, -h * 0.42, w * 0.62, h * 0.62, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
           const n = e.data.rarity === 'Legend' ? 4 : 2;
-          for (let i = 0; i < n; i++) { const t = b.t * 1.6 + i * Math.PI * 2 / n + e.anim.idlePhase; ctx.fillStyle = i % 2 ? '#FFFFFF' : e.data.aura;
+          for (let i = 0; i < n; i++) { const t = b.t * 1.6 + i * Math.PI * 2 / n + e.anim.idlePhase; ctx.fillStyle = i % 2 ? '#FFFFFF' : e.data.glow;
             const sx2 = Math.cos(t) * w * 0.5, sy2 = -h * 0.45 + Math.sin(t) * h * 0.35, r = 4 + Math.sin(b.t * 6 + i) * 2;
             ctx.beginPath(); for (let k = 0; k < 8; k++) { const ang = k * Math.PI / 4, rr = k % 2 ? r * 0.4 : r * 1.4; ctx.lineTo(sx2 + Math.cos(ang) * rr, sy2 + Math.sin(ang) * rr); } ctx.closePath(); ctx.fill(); }
         }
@@ -372,9 +372,13 @@
       UI.text(ctx, `${Math.ceil(b.baseHp)} / ${b.baseMax}`, bx + bw / 2, bb.y + 48, { size: 21 });
       UI.text(ctx, 'ฐาน', bx + bw / 2, bb.y + 17, { size: 16, color: '#8B5A2B', outline: false });
       const w = R(604, 12, 520, 92); UI.panel(ctx, w.x, w.y, w.w, w.h, { r: 24 });
-      if (b.coopEndless) {   // wave + live reward pot (gold / gems / tickets collected so far)
+      if (b.potRun) {   // wave + live reward pot (gold / gems / tickets collected so far)
         UI.text(ctx, b.waveIdx < 0 ? `เตรียมตัว ${Math.ceil(Math.max(0, b.waveDelay))} วิ` : `♾ WAVE ${b.waveIdx + 1}`, w.x + 110, w.y + 34, { size: 30, color: '#FFE14D' });
-        const pot = b.pot; UI.text(ctx, `สะสม 🪙${RK.Eco.fmt((pot.gold || 0) + Math.round(b.stats.gold))}  💎${pot.gems || 0}  🎫${pot.tickets || 0}`, w.x + 360, w.y + 34, { size: 22, color: '#fff', maxW: 300 });
+        const pot = b.pot;
+        if (b.stage.zr) {   // Zombie Rush: gold · gems · event tickets (with the ticket picture)
+          UI.text(ctx, `🪙${RK.Eco.fmt((pot.gold || 0) + Math.round(b.stats.gold))}  💎${pot.gems || 0}`, w.x + 320, w.y + 34, { size: 22, color: '#fff', maxW: 190 });
+          A.drawFit(ctx, 'ZR_ICON_TICKET', w.x + 418, w.y + 14, 44, 40); UI.text(ctx, `${pot.zrTicket || 0}`, w.x + 490, w.y + 34, { size: 24, color: '#FFE14D', maxW: 70 });
+        } else UI.text(ctx, `สะสม 🪙${RK.Eco.fmt((pot.gold || 0) + Math.round(b.stats.gold))}  💎${pot.gems || 0}  🎫${pot.tickets || 0}`, w.x + 360, w.y + 34, { size: 22, color: '#fff', maxW: 300 });
       } else if (b.mode === 'endless') {
         UI.text(ctx, b.waveIdx < 0 ? `เตรียมตัว ${Math.ceil(Math.max(0, b.waveDelay))} วิ` : `ENDLESS · WAVE ${b.waveIdx + 1}`, w.x + 180, w.y + 34, { size: 30, color: '#FFE14D' });
         UI.text(ctx, `สถิติ ${RK.Save.data.endless.best} · กำจัด ${b.stats.killed}`, w.x + 400, w.y + 34, { size: 22 });
@@ -535,11 +539,11 @@
       const pw = 980, ph = 680, x = (W() - pw) / 2, y = 150 + (1 - k) * 60;
       ctx.save(); ctx.globalAlpha = k;
       let title = Rz.win ? 'ชนะแล้ว! VICTORY' : 'แพ้แล้ว… DEFEAT';
-      if (Rz.endless) title = Rz.coopEndless ? `CO-OP ไม่รู้จบ — ผ่าน ${Rz.cleared} เวฟ!` : `จบรอบ — ถึง WAVE ${Rz.wave}`;
+      if (Rz.endless) title = Rz.zr ? `Zombie Rush! — ผ่าน ${Rz.cleared} เวฟ!` : Rz.coopEndless ? `CO-OP ไม่รู้จบ — ผ่าน ${Rz.cleared} เวฟ!` : `จบรอบ — ถึง WAVE ${Rz.wave}`;
       if (Rz.vs) title = Rz.winner === 'draw' ? 'เสมอ! DRAW' : Rz.winner === 'bear' ? 'ฝั่งหมีชนะ!' : 'ฝั่งซอมบี้ชนะ!';
       UI.panel(ctx, x, y, pw, ph, { title, ribbon: Rz.win || Rz.endless ? 'UI_RIBBON_YELLOW' : 'UI_RIBBON_RED' });
       const btns = [], st = b.stage;
-      const exitTo = () => { if (st.mode === 'story') RK.Engine.setScene(RK.Scenes.stageSelect, { town: st.town }); else if (st.mode === 'event') RK.Engine.setScene(RK.Scenes.event, { id: st.event }); else RK.Engine.setScene(RK.Scenes.modes); };
+      const exitTo = () => { if (st.zr) RK.Engine.setScene(RK.Scenes.zrush, {}); else if (st.mode === 'story') RK.Engine.setScene(RK.Scenes.stageSelect, { town: st.town }); else if (st.mode === 'event') RK.Engine.setScene(RK.Scenes.event, { id: st.event }); else RK.Engine.setScene(RK.Scenes.modes); };
       if (Rz.win && !Rz.vs) {
         Rz.stars.forEach((s, i) => { const sx = x + pw / 2 + (i - 1) * 140 - 55, sz = i === 1 ? 120 : 100, pop = Math.min(1, Math.max(0, Rz.t * 3 - i * 0.5)); ctx.save(); ctx.globalAlpha = k * (s ? 1 : 0.35) * pop; A.drawFit(ctx, s ? 'UI_ICON_STAR' : 'UI_ICON_STAR_BRONZE', sx, y + 50 - (i === 1 ? 14 : 0), sz, sz); ctx.restore(); });
         st.stars.forEach((s, i) => UI.text(ctx, (Rz.stars[i] ? '✓ ' : '✗ ') + s.text, x + pw / 2, y + 190 + i * 32, { size: 22, color: Rz.stars[i] ? '#3E9A2B' : '#B05050', outline: false }));
@@ -559,11 +563,11 @@
         btns.push({ label: 'ออก', color: 'blue', forcePill: true, action: () => RK.Engine.setScene(RK.Scenes.modes) });
         btns.push({ label: 'เล่นอีกครั้ง', color: 'green', forcePill: true, action: () => b.restart() });
       } else {
-        A.drawFit(ctx, 'ZOM_NORMAL', x + pw / 2 - 90, y + 60, 180, 200);
-        if (Rz.coopEndless) {
-          const ce = RK.Save.data.coopEndless || { best: 0 };
+        A.drawFit(ctx, Rz.zr ? 'ZR_Z_BEAR' : 'ZOM_NORMAL', x + pw / 2 - 90, y + 60, 180, 200);
+        if (Rz.potRun) {
+          const ce = RK.Save.data[Rz.zr ? (Rz.coopEndless ? 'zrCoop' : 'zrSolo') : 'coopEndless'] || { best: 0 };
           UI.text(ctx, `${Rz.cashedOut ? 'จบเกมและรับรางวัล' : 'ฐานแตกที่ WAVE ' + Rz.wave} · กำจัด ${b.stats.killed} · เวลา ${View.fmtTime(Rz.time)}`, x + pw / 2, y + 290, { size: 26, color: '#6B3F1C', outline: false });
-          UI.text(ctx, `สถิติทีมสูงสุด ${ce.best} เวฟ · รางวัลทั้งหมดนี้เข้าเซฟของทั้งสองคน`, x + pw / 2, y + 330, { size: 22, color: '#FF7FB0', outline: false });
+          UI.text(ctx, Rz.coopEndless ? `สถิติทีมสูงสุด ${ce.best} เวฟ · รางวัลทั้งหมดนี้เข้าเซฟของทั้งสองคน` : `สถิติสูงสุด ${ce.best} เวฟ · รางวัลทั้งหมดเข้าเซฟแล้ว`, x + pw / 2, y + 330, { size: 22, color: '#FF7FB0', outline: false });
           View.drawRewards(ctx, Rz.got, x + pw / 2, y + 360, 8);
         } else if (Rz.endless) {
           UI.text(ctx, `สถิติสูงสุด WAVE ${RK.Save.data.endless.best} · กำจัด ${b.stats.killed}`, x + pw / 2, y + 300, { size: 30, color: '#6B3F1C', outline: false });

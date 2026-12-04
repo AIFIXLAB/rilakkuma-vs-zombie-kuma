@@ -5,7 +5,8 @@ RK.Data.currencies = {
   tickets: { name: 'ตั๋วกาชา', icon: 'UI_ICON_TICKET' },
   zticket: { name: 'ตั๋วซอมบี้', icon: 'UI_ICON_TICKET_BEAR' },
   eventDonut: { name: 'โดนัทกิจกรรม', icon: 'DONUT_NORMAL', tint: 'pink' },
-  passPts: { name: 'แต้มบัตรผ่าน', icon: 'UI_ICON_STAR' }
+  passPts: { name: 'แต้มบัตรผ่าน', icon: 'UI_ICON_STAR' },
+  zrTicket: { name: 'ตั๋ว Zombie Rush', icon: 'ZR_ICON_TICKET' }
 };
 // Upgrade materials (doc "Required Materials")
 RK.Data.materials = {
@@ -84,7 +85,10 @@ RK.Data.gachaBanners = [
     desc: 'Rate-Up 6 ตัวใหม่ยิงหลายทิศ (70% ของระดับนั้น) · Pity 50 ได้ Legend (UFO Tori / Pepper Panda)' },
   { id: 'HEROES', name: 'Golden Heroes Banner', nameTH: 'ตู้ฮีโร่ทองคำ ★', pool: 'characters', rateUp: RK.Data.specialHeroes, rateUpShare: 0.75, feature: ['GOLD_DONUT_CANNON', 'GOLD_DONUT_KUMA', 'GOLD_PEPPER_PANDA'],
     cost1: 220, cost10: 2000, currency: 'gems', ticket: 'tickets', pity: 50, art: 'GOLD_DONUT_KUMA',
-    desc: 'ฮีโร่สีพิเศษ 15 ตัว: ทองคำ (Legend) ยิงรัว/ยิงตูม/เขวี้ยงระเบิด · Epic/Rare ยิงหลายทิศ · Rate-Up 75% · Pity 50 ได้ Legend' }
+    desc: 'ฮีโร่สีพิเศษ 15 ตัว: ทองคำ (Legend) ยิงรัว/ยิงตูม/เขวี้ยงระเบิด · Epic/Rare ยิงหลายทิศ · Rate-Up 75% · Pity 50 ได้ Legend' },
+  { id: 'ZR', name: 'Zombie Rush Banner', nameTH: 'ตู้ Zombie Rush! ★', pool: 'characters', rateUp: RK.Data.zrHeroes, rateUpShare: 1, feature: ['ZR_KUROMI', 'ZR_KITTY', 'ZR_MELODY'],
+    rates: { Legend: 0.06, Epic: 0.14, Rare: 0.30, Common: 0.50 }, cost1: 10, cost10: 90, currency: 'zrTicket', pity: 40, art: 'ZR_MACHINE_KITTY',
+    desc: 'ใช้ตั๋ว Zombie Rush (ได้จากการเล่นอีเว้นท์) · Legend 6% = ฮีโร่อีเว้นท์ 8 ตัวเท่านั้น · Pity 40 การันตีฮีโร่อีเว้นท์' }
 ];
 RK.Data.zombieRarity = id => { const e = RK.Data.enemies[id]; return e.isBoss ? 'Legend' : (e.role === 'Tank' || e.fly || e.summon || e.heal) ? 'Epic' : e.role === 'Ranged' || e.armorHp || e.shieldHp || e.jump ? 'Rare' : 'Common'; };
 

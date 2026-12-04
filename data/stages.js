@@ -19,7 +19,8 @@ RK.Data.maps = {
   MAP_EV_SUMMER: Object.assign({ asset: 'MAP_EV_SUMMER' }, flat(400, 1410, even(200, 765, 6), 9)),
   MAP_EV_DONUT: Object.assign({ asset: 'MAP_EV_DONUT' }, flat(375, 1435, even(200, 790, 5), 8)),
   MAP_EV_ANNIV: Object.assign({ asset: 'MAP_EV_ANNIV' }, flat(385, 1440, even(200, 790, 6), 10)),
-  MAP_EV_HARVEST: Object.assign({ asset: 'MAP_EV_HARVEST' }, flat(390, 1420, even(260, 755, 5), 9))
+  MAP_EV_HARVEST: Object.assign({ asset: 'MAP_EV_HARVEST' }, flat(390, 1420, even(260, 755, 5), 9)),
+  MAP_ZR: Object.assign({ asset: 'MAP_ZR', terrain: 'Normal Ground' }, flat(240, 1290, [238, 337, 438, 540, 642, 742], 12))   // Zombie Rush graveyard, 5×12 painted tiles
 };
 for (const k in RK.Data.maps) { const m = RK.Data.maps[k]; m.id = k; m.baseCol = -0.35; m.spawnCol = m.cols + 0.7; m.terrain = m.terrain || 'Normal Ground'; }
 
@@ -288,6 +289,28 @@ RK.Data.difficulty = d => { const q = v => Math.round(v * 1e8) / 1e8; return { h
     if (i % 20 === 0) g.rainbow = 1;
     return g;
   };
+
+
+  // ---------------- ZOMBIE RUSH event (v1.4): infinite waves, solo or online with a friend; reward pot grows every wave ----------------
+  const ZR = { map: 'MAP_ZR', endless: true, event: 'ZR', zr: true, potReward: 'zrWaveReward', waves: [], terrain: [], stars: [], reward: { gold: 0, exp: 0 }, scale: { hp: 1, atk: 1 } };
+  RK.Data.stages['ZR-SOLO'] = Object.assign({ id: 'ZR-SOLO', mode: 'endless', name: 'Zombie Rush! ♾ (เล่นคนเดียว)', startingDonut: 250, baseHP: 1800, d: 5, recommendedPower: 250,
+    desc: 'ซอมบี้สัตว์ 15 แบบบุกไม่หยุด · บอสทุก 10 เวฟ · รางวัล + ตั๋วอีเว้นท์เพิ่มทุกเวฟ · กดจบเกมรับรางวัลได้ทุกเมื่อ' }, ZR);
+  RK.Data.stages['ZR-COOP'] = Object.assign({ id: 'ZR-COOP', mode: 'coop', name: 'Zombie Rush! ♾ (ออนไลน์กับเพื่อน)', startingDonut: 350, baseHP: 2600, d: 5, recommendedPower: 300,
+    desc: 'เล่นกับเพื่อนในสนามเดียวกัน · ซอมบี้มากขึ้น รางวัลมากขึ้น ×1.3 · ทั้งสองคนได้รางวัลเต็ม' }, ZR);
+  // reward for clearing wave i (1-based) — added to the pot; online partners each get the full pot (×1.3)
+  RK.Data.zrWaveReward = (i, coop) => {
+    const m = coop ? 1.3 : 1, g = { gold: Math.round((150 + 35 * i) * m), exp: 12 + i, zrTicket: Math.round((2 + Math.floor(i / 2)) * m) };
+    if (i % 2 === 0) g.cookie = 3 + Math.floor(i / 4);
+    if (i >= 4 && i % 3 === 0) g.honey = 1 + Math.floor(i / 9);
+    if (i % 5 === 0) { g.gems = Math.round((15 + i * 2) * m); g.zrTicket += 5 + i; }
+    if (i >= 8 && i % 4 === 0) g.iron = 1 + Math.floor(i / 16);
+    if (i % 10 === 0) { g.crystal = 2 + Math.floor(i / 10); g.tickets = 1 + Math.floor(i / 30); g.zrTicket += 20; }
+    if (i % 15 === 0) g.rainbow = 1;
+    if (i % 25 === 0) g.FRAG_ZR = 10;   // fragments of a random Zombie Rush hero (resolved when granted)
+    return g;
+  };
+  // milestone chests shown on the event page (also part of the pot at those waves)
+  RK.Data.zrMilestones = [[5, 'ZR_CHEST_RED'], [10, 'ZR_CHEST_PURPLE'], [20, 'ZR_CHEST_BLUE'], [30, 'ZR_CHEST_RAINBOW'], [50, 'ZR_CHEST_ROYAL']];
 
   // ---------------- VS ----------------
   RK.Data.stages['VS'] = { id: 'VS', mode: 'vs', name: 'VS Mode', map: 'MAP_TOWN1', startingDonut: 300, baseHP: 1500, d: 10, scale: { hp: 1, atk: 1 }, waves: [], terrain: [], stars: [], reward: { gold: 150, exp: 30 } };

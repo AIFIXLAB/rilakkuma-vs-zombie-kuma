@@ -15,6 +15,7 @@
       this.map = D.maps[st.map]; this.grid = new RK.Grid(this.map); this.cols = this.map.cols; this.boardMax = this.cols + 0.35;
       this.mirror = this.mode === 'vs';
       this.endless = this.mode === 'endless' || !!st.endless; this.coopEndless = this.mode === 'coop' && !!st.endless; this.pot = {}; this.potWaves = 0;
+      this.potRun = this.coopEndless || !!st.potReward;   // reward pot grows every wave; cash out any time (CO-OP endless, Zombie Rush)
       this.scale = Object.assign({ hp: 1, atk: 1 }, st.scale || {});
       this.rules = st.rules || {};
       this.t = 0; this.speed = args.online ? 1 : (RK.Save.data.settings.battleSpeed || 1); this.paused = false;
@@ -81,6 +82,7 @@
       this.pushEndlessWave(); this.waveIdx = -1; this.waveDelay = 18; this.queue = []; this.spawnedCount = 0;
     },
     pushEndlessWave() {
+      if (this.stage.zr) return this.pushZrWave();
       const k = this.waves.length + 1, d = 4 + k * 3;
       // online co-op: the zombie pool depends only on the wave number (both devices must build identical waves);
       // solo endless keeps using the towns this player has unlocked
@@ -96,19 +98,32 @@
       this.waves.push({ index: k - 1, started: false, spawnedAll: false, members: [], delay: this.coopEndless ? 5 : 8, timeout: 50 + k * 2, spawns, d, final: false });
       this.totalZombies += spawns.reduce((a, g) => a + g.count, 0);
     },
+    // Zombie Rush: only the 15 event zombies, unlocked a few per wave; mini boss every 5 waves, King Teddy every 10.
+    // Depends only on the wave number + the seeded RNG, so both online devices build identical waves.
+    pushZrWave() {
+      const k = this.waves.length + 1, d = 4 + k * 3, co = this.coopEndless, Z = D.zrZombies;
+      const pool = Z.slice(0, Math.min(Z.length, 4 + k));
+      const n = Math.round((5 + Math.floor(k * 1.4)) * (co ? 1.7 : 1)), spawns = [];
+      for (let i = 0; i < n; i++) spawns.push({ enemy: pool[Math.floor(RK.RNG.next() * pool.length)], count: 1, interval: 0, lanes: 'random', at: i * (co ? Math.max(0.6, 2 - k * 0.06) : Math.max(1.0, 3.6 - k * 0.1)) });
+      if (k >= 3) spawns.push({ enemy: 'ZR_PENGUIN', count: 1 + Math.floor(k / 6), interval: 4, lanes: 'random', at: 4 });
+      if (k % 10 === 0) spawns.push({ enemy: 'ZR_TEDDY_KING', count: 1 + Math.floor(k / 30), interval: 8, lanes: [3], at: 6, boss: true });
+      else if (k % 5 === 0) spawns.push({ enemy: 'ZR_ELEPHANT_KING', count: 1, interval: 0, lanes: [3], at: 6, mini: true });
+      this.waves.push({ index: k - 1, started: false, spawnedAll: false, members: [], delay: co ? 5 : 7, timeout: 45 + k * 2, spawns, d, final: false });
+      this.totalZombies += spawns.reduce((a, g) => a + g.count, 0);
+    },
     // CO-OP endless: wave i (0-based) starting means wave i (1-based count) was cleared → add its reward to the pot
     addPot(i) {
-      if (!this.coopEndless || i < 1) return;
-      const g = D.coopEndlessWaveReward(i); for (const k in g) this.pot[k] = (this.pot[k] || 0) + g[k];
+      if (!this.potRun || i < 1) return;
+      const g = this.stage.potReward ? D[this.stage.potReward](i, this.coopEndless) : D.coopEndlessWaveReward(i); for (const k in g) this.pot[k] = (this.pot[k] || 0) + g[k];
       this.potWaves = i;
       // saved every wave: if the page is closed / crashes / the link dies for good, nothing is lost (granted on next lobby visit)
-      const sd = RK.Save.data; sd.pendingPot = { waves: i, reward: Object.assign({}, this.pot, { gold: (this.pot.gold || 0) + Math.round(this.stats.gold) }), date: RK.Time.dayKey() }; RK.Save.save('pot');
-      const big = g.tickets ? ' +ตั๋วสุ่ม!' : g.gems ? ` +${g.gems} เพชร` : '';
+      const sd = RK.Save.data; sd.pendingPot = { label: this.stage.name, waves: i, reward: Object.assign({}, this.pot, { gold: (this.pot.gold || 0) + Math.round(this.stats.gold) }), date: RK.Time.dayKey() }; RK.Save.save('pot');
+      const big = g.tickets ? ' +ตั๋วสุ่ม!' : g.gems ? ` +${g.gems} เพชร` : g.zrTicket ? ` +${g.zrTicket} ตั๋วอีเว้นท์` : '';
       if (big) this.addDmgText(RK.Engine.W / 2, 260, `ผ่าน ${i} เวฟ!${big}`, '#FFE14D', 40);
     },
     // both players: finish now and take the pot (sent through lockstep so both devices end on the same turn)
-    cashOut() { if (this.coopEndless && this.state === 'play') { this.cashedOut = true; this.lose(); } },
-    waveScale(w) { if (this.endless) { const s = D.difficulty(w.d), m = this.coopEndless ? 1.35 : 1; return { hp: s.hp * m, atk: s.atk }; } return this.scale; },
+    cashOut() { if (this.potRun && this.state === 'play') { this.cashedOut = true; this.lose(); } },
+    waveScale(w) { if (this.endless) { const s = D.difficulty(w.d), m = this.coopEndless ? 1.35 : this.stage.zr ? 1.1 : 1; return { hp: s.hp * m, atk: s.atk }; } return this.scale; },
     startWave(i) {
       const w = this.waves[i]; w.started = true; this.waveIdx = i; this.waveElapsed = 0;
       const q = [];
@@ -124,9 +139,9 @@
       if (this.waveIdx < 0 || this.waves[this.waveIdx].spawnedAll) {
         const cur = this.waves[this.waveIdx], next = this.waveIdx + 1;
         if (next >= this.waves.length) return;
-        if (cur && this.coopEndless) {   // CO-OP endless keeps the pressure on: next wave when ≤25% of this one is left (or 30 s)
+        if (cur && (this.coopEndless || this.stage.zr)) {   // CO-OP endless / Zombie Rush keep the pressure on: next wave when ≤25% (solo rush ≤35%) of this one is left (or 30 s)
           const left = cur.members.filter(z => !z.dead && !z.dying).length; cur.sinceStart = (cur.sinceStart || 0) + dt;
-          if (left > Math.ceil(cur.members.length * 0.25) && cur.sinceStart < 30 + next) return;
+          if (left > Math.ceil(cur.members.length * (this.coopEndless ? 0.25 : 0.35)) && cur.sinceStart < 30 + next) return;
         } else if (cur) { const alive = cur.members.some(z => !z.dead && !z.dying); cur.sinceStart = (cur.sinceStart || 0) + dt; if (alive && cur.sinceStart < cur.timeout) return; }
         this.waveDelay -= dt;
         if (this.waveDelay <= 0) { this.startWave(next); this.waveDelay = (this.waves[next + 1] || {}).delay || 8; }
@@ -581,15 +596,16 @@
       this.state = 'lost';
       const sd = RK.Save.data;
       let got = [];
-      if (this.coopEndless) {   // pot of every cleared wave + zombie gold — each device grants it to its own save
+      if (this.potRun) {   // pot of every cleared wave + zombie gold — each device grants it to its own save
         delete sd.pendingPot;
         const cleared = this.potWaves, g = Object.assign({}, this.pot);
         g.gold = (g.gold || 0) + Math.round(this.stats.gold);
-        const ce = sd.coopEndless || (sd.coopEndless = { best: 0, scores: [] });
+        const key = this.stage.zr ? (this.coopEndless ? 'zrCoop' : 'zrSolo') : 'coopEndless';
+        const ce = sd[key] || (sd[key] = { best: 0, scores: [] });
         ce.best = Math.max(ce.best, cleared);
-        ce.scores.push({ wave: cleared, kills: this.stats.killed, date: RK.Time.dayKey(), names: (this.args.names || []).join(' + ') }); ce.scores.sort((a, b) => b.wave - a.wave); ce.scores = ce.scores.slice(0, 10);
+        ce.scores.push({ wave: cleared, kills: this.stats.killed, date: RK.Time.dayKey(), names: (this.args.names || [sd.profile.name]).join(' + ') }); ce.scores.sort((a, b) => b.wave - a.wave); ce.scores = ce.scores.slice(0, 10);
         got = RK.Eco.grant(g);
-        RK.Ev.emit('mpPlay', 0);
+        if (this.coopEndless) RK.Ev.emit('mpPlay', 0);
       } else if (this.mode === 'endless') {
         const wave = Math.max(0, this.waveIdx + 1);
         sd.endless.best = Math.max(sd.endless.best, wave);
@@ -598,7 +614,7 @@
         RK.Ev.emit('endlessWave', wave);
       } else sd.stats.losses++;
       RK.Save.save('stage-lose');
-      this.result = { win: false, endless: this.endless, coopEndless: this.coopEndless, cleared: this.potWaves, cashedOut: !!this.cashedOut, wave: this.waveIdx + 1, got, t: 0, time: this.t };
+      this.result = { win: false, endless: this.endless, coopEndless: this.coopEndless, potRun: this.potRun, zr: !!this.stage.zr, cleared: this.potWaves, cashedOut: !!this.cashedOut, wave: this.waveIdx + 1, got, t: 0, time: this.t };
       RK.Audio.play('defeat');
     },
     endVS(winner) {
@@ -639,7 +655,7 @@
       const back = this.mode === 'story' ? () => RK.Engine.setScene(RK.Scenes.stageSelect, { town: this.stage.town }) : () => RK.Engine.setScene(RK.Scenes.lobby);
       const items = [['เล่นต่อ (Resume)', 'green', null], ['เริ่มใหม่ (Restart)', 'yellow', () => this.restart()],
         ['ตั้งค่า (Settings)', 'blue', () => RK.Scenes.openSettings(() => this.openPause())], ['ออก (Exit)', 'red', back]];
-      if (this.coopEndless && this.state === 'play') items.splice(1, 1, ['จบเกม + รับรางวัล', 'yellow', () => { this.paused = false; this.cashOut(); }]);
+      if (this.potRun && this.state === 'play') items.splice(1, 1, ['จบเกม + รับรางวัล', 'yellow', () => { this.paused = false; this.cashOut(); }]);
       UI.openModal({ title: 'หยุดเกม', w: 640, h: 560, lines: [`${this.stage.name}`], customButtons: true,
         draw: (ctx, b) => { UI.modal._btns = items.map((it, i) => ({ label: it[0], color: it[1], action: it[2], forcePill: true, x: b.x + (b.w - 400) / 2, y: b.y + 130 + i * 96, w: 400, h: 80, size: 30 })); } });
     }

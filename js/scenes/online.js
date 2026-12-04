@@ -83,7 +83,7 @@
       const me = O.myInfo(), you = O.partner, c = O.cfg;
       // command delay (turns of 0.1 s): just enough to cover half the round trip + jitter → 0.2 s on a good connection
       const rtt = RK.Net.rtt || 150, delay = Math.max(2, Math.min(5, Math.ceil((rtt / 2 + 40) / 100) + 1));
-      const m = { t: 'start', delay, matchId: 'M' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), seed: Math.floor(Math.random() * 2 ** 31), mode: c.mode === 'vs' ? 'vs' : 'coop', stageId: c.mode === 'vs' ? 'VS' : c.mode === 'coopEndless' ? 'CO-ENDLESS' : c.stageId, hostSide: c.hostSide };
+      const m = { t: 'start', delay, matchId: 'M' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), seed: Math.floor(Math.random() * 2 ** 31), mode: c.mode === 'vs' ? 'vs' : 'coop', stageId: c.mode === 'vs' ? 'VS' : c.mode === 'coopEndless' ? 'CO-ENDLESS' : c.mode === 'zrCoop' ? 'ZR-COOP' : c.stageId, hostSide: c.hostSide };
       if (m.mode === 'coop') { m.cards = [me.cards, you.cards]; m.trapBags = [me.traps, you.traps]; m.names = [me.name, you.name]; }
       else { const bear = c.hostSide === 'bear' ? me : you, zomb = c.hostSide === 'bear' ? you : me; m.cards = [bear.cards]; m.trapBags = [bear.traps]; m.zdeck = zomb.zdeck; m.names = [bear.name, zomb.name]; }
       RK.Net.send(m);
@@ -131,10 +131,10 @@
         UI.btn(ctx, { x: 1030, y: 700, w: 350, h: 70, label: 'จัดทีมก่อนเล่น', color: 'yellow', forcePill: true, size: 24 }, () => E.setScene(Scenes.team, {}));
       } else if (this.view === 'create') {
         UI.text(ctx, 'เลือกโหมดของห้อง (เปลี่ยนในห้องได้)', 1205, 170, { size: 28, color: '#6B3F1C', outline: false });
-        const c = O.cfg, opts = [['coopEndless', 'bear', 'CO-OP ไม่รู้จบ ♾ (10 แถว · รางวัลทุกเวฟ)'], ['coop', 'bear', 'CO-OP ด่านปกติ'], ['vs', 'bear', 'VS: ฉันเป็นฝั่งหมี'], ['vs', 'zombie', 'VS: ฉันเป็นฝั่งซอมบี้']];
-        opts.forEach(([m, side, label], i) => UI.btn(ctx, { x: 810, y: 200 + i * 92, w: 790, h: 80, label, color: c.mode === m && (m !== 'vs' || c.hostSide === side) ? 'pink' : 'gray', forcePill: true, size: 28 }, () => O.setCfg({ mode: m, hostSide: side })));
-        if (c.mode === 'coop') Scenes.onlineStagePicker(ctx, 1205, 610);
-        if (c.mode === 'coopEndless') UI.text(ctx, `สถิติทีมสูงสุดของคุณ: ${(RK.Save.data.coopEndless || { best: 0 }).best} เวฟ`, 1205, 600, { size: 24, color: '#FF7FB0', outline: false });
+        const c = O.cfg, opts = [['zrCoop', 'bear', '★ อีเว้นท์ Zombie Rush! ♾ (รางวัล ×1.3)'], ['coopEndless', 'bear', 'CO-OP ไม่รู้จบ ♾ (10 แถว · รางวัลทุกเวฟ)'], ['coop', 'bear', 'CO-OP ด่านปกติ'], ['vs', 'bear', 'VS: ฉันเป็นฝั่งหมี'], ['vs', 'zombie', 'VS: ฉันเป็นฝั่งซอมบี้']];
+        opts.forEach(([m, side, label], i) => UI.btn(ctx, { x: 810, y: 192 + i * 80, w: 790, h: 70, label, color: c.mode === m && (m !== 'vs' || c.hostSide === side) ? 'pink' : 'gray', forcePill: true, size: 28 }, () => O.setCfg({ mode: m, hostSide: side })));
+        if (c.mode === 'coop') Scenes.onlineStagePicker(ctx, 1205, 625);
+        if (c.mode === 'coopEndless' || c.mode === 'zrCoop') UI.text(ctx, `สถิติทีมสูงสุดของคุณ: ${(RK.Save.data[c.mode === 'zrCoop' ? 'zrCoop' : 'coopEndless'] || { best: 0 }).best} เวฟ`, 1205, 625, { size: 24, color: '#FF7FB0', outline: false });
         UI.btn(ctx, { x: 955, y: 690, w: 500, h: 110, label: 'สร้างห้อง ▶', color: 'green', forcePill: true, size: 36 }, () => { O.partner = null; O.error = null; O.status = 'กำลังสร้างห้อง…'; RK.Net.host(); E.setScene(Scenes.onlineRoom); });
       } else {
         UI.text(ctx, 'ใส่รหัสห้อง 6 หลัก', 1205, 170, { size: 30, color: '#6B3F1C', outline: false });
@@ -208,16 +208,18 @@
       playerCard(ctx, 610, 150, 490, me, meLabel + sideMe, '#2477B8');
       playerCard(ctx, 1120, 150, 490, O.partner, youLabel + sideYou, '#E0559A');
       // mode
-      UI.text(ctx, c.mode === 'vs' ? 'โหมด: VS หมี ปะทะ ซอมบี้ (4 นาที)' : c.mode === 'coopEndless' ? 'โหมด: CO-OP ไม่รู้จบ ♾ — ยิ่งรอดนาน รางวัลยิ่งเยอะ' : 'โหมด: CO-OP ช่วยกันป้องกันฐานเดียว', 1110, 500, { size: 28, color: '#6B3F1C', outline: false });
+      UI.text(ctx, c.mode === 'vs' ? 'โหมด: VS หมี ปะทะ ซอมบี้ (4 นาที)' : c.mode === 'coopEndless' ? 'โหมด: CO-OP ไม่รู้จบ ♾ — ยิ่งรอดนาน รางวัลยิ่งเยอะ' : c.mode === 'zrCoop' ? 'โหมด: ★ Zombie Rush! ♾ — อีเว้นท์ล่าซอมบี้ รางวัล ×1.3' : 'โหมด: CO-OP ช่วยกันป้องกันฐานเดียว', 1110, 500, { size: 28, color: '#6B3F1C', outline: false });
       if (host) {
-        const opts = [['coopEndless', 'bear', 'CO-OP ไม่รู้จบ ♾'], ['coop', 'bear', 'CO-OP ด่าน'], ['vs', 'bear', 'VS (ฉัน=หมี)'], ['vs', 'zombie', 'VS (ฉัน=ซอมบี้)']];
-        opts.forEach(([m, side, label], i) => UI.btn(ctx, { x: 610 + i * 252, y: 535, w: 240, h: 72, label, color: c.mode === m && (m !== 'vs' || c.hostSide === side) ? 'pink' : 'gray', forcePill: true, size: 21 }, () => O.setCfg({ mode: m, hostSide: side })));
+        const opts = [['zrCoop', 'bear', '★ Zombie Rush'], ['coopEndless', 'bear', 'CO-OP ไม่รู้จบ ♾'], ['coop', 'bear', 'CO-OP ด่าน'], ['vs', 'bear', 'VS (ฉัน=หมี)'], ['vs', 'zombie', 'VS (ฉัน=ซอมบี้)']];
+        opts.forEach(([m, side, label], i) => UI.btn(ctx, { x: 610 + i * 202, y: 535, w: 194, h: 72, label, color: c.mode === m && (m !== 'vs' || c.hostSide === side) ? 'pink' : 'gray', forcePill: true, size: 18 }, () => O.setCfg({ mode: m, hostSide: side })));
         if (c.mode === 'coopEndless') UI.para(ctx, 'สนาม 10 แถว ซอมบี้มาไม่หยุด · ทุกเวฟที่ผ่านได้ทอง/EXP/วัสดุ · ทุก 5 เวฟได้เพชร · ทุก 10 เวฟได้ตั๋ว+คริสตัล · ทั้งสองคนได้รางวัล · กดเมนู → จบเกม+รับรางวัล ได้ทุกเมื่อ', 640, 645, 940, { size: 21, color: '#6B3F1C' });
+        if (c.mode === 'zrCoop') UI.para(ctx, 'สนามสุสาน 5×12 ซอมบี้สัตว์ 15 แบบ + บอสทุก 10 เวฟ · ทุกเวฟได้ทอง/EXP/ตั๋ว Zombie Rush · ทุก 5 เวฟได้เพชร · ทั้งสองคนได้รางวัลเต็ม ×1.3 · หลุดแล้วต่อกลับได้ รางวัลไม่หาย', 620, 625, 980, { size: 21 });
         if (c.mode === 'coop') Scenes.onlineStagePicker(ctx, 1110, 680);
         else if (c.mode === 'vs') UI.text(ctx, 'ฝั่งซอมบี้ใช้การ์ดซอมบี้ของผู้เล่นฝั่งนั้น (ได้จากตู้ซอมบี้)', 1110, 680, { size: 22, color: '#9A6A3A', outline: false });
         UI.btn(ctx, { x: 860, y: 770, w: 500, h: 110, label: 'เริ่มเกม ▶', color: 'green', forcePill: true, size: 38, disabled: !O.canStart(), why: !O.partner ? 'รอเพื่อนเข้าห้องก่อน' : 'รอเพื่อนกลับเข้าห้อง' }, () => O.start());
       } else {
         if (c.mode === 'coopEndless') UI.text(ctx, 'สนาม 10 แถว · รางวัลเพิ่มทุกเวฟ · ทั้งสองคนได้รางวัล', 1110, 600, { size: 26, color: '#6B3F1C', outline: false });
+        if (c.mode === 'zrCoop') UI.text(ctx, '★ อีเว้นท์ Zombie Rush! · รางวัล ×1.3 · ทั้งสองคนได้รางวัลเต็ม', 1110, 600, { size: 26, color: '#A54FE0', outline: false });
         if (c.mode === 'coop') { const s = D.stages[c.stageId]; UI.text(ctx, s ? s.name : c.stageId, 1110, 600, { size: 30, color: '#6B3F1C', outline: false }); }
         UI.text(ctx, 'รอเจ้าของห้องกด "เริ่มเกม"…', 1110, 760, { size: 30, color: '#2477B8', outline: false });
         UI.text(ctx, 'อยากเปลี่ยนทีม: ออกจากห้อง → จัดทีม → เข้าห้องใหม่', 1110, 830, { size: 20, color: '#9A6A3A', outline: false });
@@ -230,5 +232,5 @@
   Scenes.lobby.enter = function (a) {
     lobbyEnter.call(this, a);
     const sd = RK.Save.data, pp = sd.pendingPot;
-    if (pp) { delete sd.pendingPot; const got = RK.Eco.grant(pp.reward); RK.Save.save('pending-pot'); setTimeout(() => UI.showRewards(`รางวัล CO-OP ไม่รู้จบที่ค้างไว้ (${pp.waves} เวฟ)`, got), 300); } if (O.pendingRoom) { const code = O.pendingRoom; O.pendingRoom = null; setTimeout(() => E.setScene(Scenes.online, { join: code }), 0); } };
+    if (pp) { delete sd.pendingPot; const got = RK.Eco.grant(pp.reward); RK.Save.save('pending-pot'); setTimeout(() => UI.showRewards(`รางวัลที่ค้างไว้: ${pp.label || 'CO-OP ไม่รู้จบ'} (${pp.waves} เวฟ)`, got), 300); } if (O.pendingRoom) { const code = O.pendingRoom; O.pendingRoom = null; setTimeout(() => E.setScene(Scenes.online, { join: code }), 0); } };
 })();

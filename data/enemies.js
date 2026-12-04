@@ -134,3 +134,29 @@ RK.Data.miniBoss = function (id) {
     scale: (e.scale || 1.25) * 1.45, miniBoss: true, reward: { gold: 30 }, baseId: id });
   return RK.Data.enemies[key];
 };
+
+// ---------------- Zombie Rush event zombies (v1.4, art by the user) ----------------
+(function () {
+  const E = RK.Data.enemies;
+  const zr = (id, o) => { E[id] = Z(Object.assign({ id, asset: id.replace('ZR_', 'ZR_Z_'), event: 'ZR', scale: 1.2 }, o)); };
+  zr('ZR_BEAR', { name: 'Teddy Zombie', nameTH: 'ซอมบี้หมีตุ๊กตา', role: 'Melee', hp: 260, atk: 22, speed: 0.22, reward: { gold: 3 }, desc: 'หมีตุ๊กตาขาดวิ่น เดินช้าแต่ทน' });
+  zr('ZR_PANDA', { name: 'Sprout Panda Zombie', nameTH: 'ซอมบี้แพนด้าต้นอ่อน', role: 'Support', hp: 300, atk: 16, speed: 0.2, heal: { amount: 35, radius: 1.3, interval: 3.5 }, reward: { gold: 5 }, desc: 'ต้นอ่อนบนหัวฟื้น HP ซอมบี้รอบตัว' });
+  zr('ZR_CHICK', { name: 'Eggshell Chick Zombie', nameTH: 'ซอมบี้ลูกเจี๊ยบเปลือกไข่', role: 'Fast', hp: 150, armorHp: 120, armorReduction: 0.25, atk: 12, speed: 0.48, scale: 1.0, reward: { gold: 2 }, desc: 'วิ่งไว เปลือกไข่บนหัวเป็นเกราะ' });
+  zr('ZR_PENGUIN', { name: 'Sailor Penguin Zombie', nameTH: 'ซอมบี้เพนกวินกะลาสี', role: 'Ranged', hp: 240, atk: 18, speed: 0.2, range: 4, attackSpeed: 2.6, projectile: { asset: 'PROJ_CAN', speed: 5, damageType: 'normal' }, reward: { gold: 4 }, desc: 'ขว้างกระป๋องจากระยะไกล' });
+  zr('ZR_SQUIRREL', { name: 'Squirrel Zombie', nameTH: 'ซอมบี้กระรอก', role: 'Fast', hp: 190, atk: 16, speed: 0.42, jump: true, scale: 1.05, reward: { gold: 3 }, desc: 'กระโดดข้ามตัวแรกที่ขวาง' });
+  zr('ZR_SHEEP', { name: 'Fluffy Sheep Zombie', nameTH: 'ซอมบี้แกะขนฟู', role: 'Tank', hp: 280, shieldHp: 520, shieldReduction: 0.35, atk: 18, speed: 0.18, reward: { gold: 5 }, desc: 'ขนฟูหนาเป็นโล่กันดาเมจ' });
+  zr('ZR_HEDGEHOG', { name: 'Spiky Hedgehog Zombie', nameTH: 'ซอมบี้เม่นหนามแหลม', role: 'Melee', hp: 320, atk: 26, def: 3, speed: 0.2, reflect: 0.2, reward: { gold: 5 }, desc: 'หนามสะท้อนดาเมจประชิด 20%' });
+  zr('ZR_ELEPHANT', { name: 'Elephant Zombie', nameTH: 'ซอมบี้ช้างยักษ์', role: 'Tank', hp: 900, atk: 40, def: 5, speed: 0.12, scale: 1.4, hitsAllInCell: true, reward: { gold: 8 }, desc: 'ตัวใหญ่ HP สูง ฟาดทุกตัวในช่อง' });
+  zr('ZR_PIG', { name: 'Piggy Zombie', nameTH: 'ซอมบี้หมูน้อย', role: 'Special', hp: 260, atk: 18, speed: 0.22, explode: { dmg: 70, radius: 1.1 }, reward: { gold: 4 }, desc: 'ตายแล้วระเบิดใส่ตัวละครรอบ ๆ' });
+  zr('ZR_COW', { name: 'Moo Cow Zombie', nameTH: 'ซอมบี้วัวกระดิ่ง', role: 'Melee', hp: 420, armorHp: 260, armorReduction: 0.2, atk: 30, speed: 0.18, scale: 1.3, reward: { gold: 6 }, desc: 'เขาแข็งเป็นเกราะ พุ่งชนแรง' });
+  zr('ZR_WOLF', { name: 'Werewolf Zombie', nameTH: 'ซอมบี้หมาป่าคืนจันทร์', role: 'Melee', hp: 380, atk: 40, speed: 0.32, lifesteal: 0.3, reward: { gold: 6 }, desc: 'ดุร้าย เร็ว กัดแล้วดูดเลือด' });
+  zr('ZR_DUCK', { name: 'Sailor Duck Zombie', nameTH: 'ซอมบี้เป็ดกะลาสี', role: 'Melee', hp: 260, atk: 20, speed: 0.24, hitStatus: { type: 'slow', strength: 0.3, duration: 2 }, reward: { gold: 4 }, desc: 'ตีเปียกทำให้ตัวละครช้าลง' });
+  zr('ZR_SHARK', { name: 'Shark Hood Zombie', nameTH: 'ซอมบี้ฮู้ดฉลาม', role: 'Special', hp: 300, atk: 28, speed: 0.26, burrow: { surfaceAt: 3 }, reward: { gold: 6 }, desc: 'ดำดินใต้สนาม โผล่มาที่ช่อง 3' });
+  zr('ZR_DEER', { name: 'Sakura Deer Zombie', nameTH: 'ซอมบี้กวางซากุระ', role: 'Fast', hp: 230, atk: 18, speed: 0.36, blink: true, reward: { gold: 4 }, desc: 'วาร์ปหายเป็นช่วง ๆ ยิงไม่โดน' });
+  zr('ZR_GHOST', { name: 'Top Hat Ghost Zombie', nameTH: 'ซอมบี้ผีหมวกทรงสูง', role: 'Flying', hp: 220, atk: 18, speed: 0.26, fly: true, reward: { gold: 5 }, desc: 'บินข้ามตัวละคร ต้องหมุนตัวยิงหรือตั้งกับดัก' });
+  zr('ZR_ELEPHANT_KING', { name: 'Mammoth Zombie', nameTH: 'มินิบอส ช้างแมมมอธซอมบี้', role: 'Boss', asset: 'ZR_Z_ELEPHANT', hp: 2600, armorHp: 900, armorReduction: 0.2, atk: 60, def: 6, speed: 0.1, scale: 1.95, miniBoss: true, hitsAllInCell: true, reward: { gold: 35 },
+    boss: { skillInterval: 9, phases: [{ at: 1, speed: 1, skills: ['stomp'] }, { at: 0.5, speed: 1.25, skills: ['stomp', 'summon'] }], summon: 'ZR_CHICK' }, desc: 'มินิบอสทุก 5 เวฟ กระทืบพื้นทำให้มึน' });
+  zr('ZR_TEDDY_KING', { name: 'King Teddy Zombie', nameTH: 'บอส ราชาหมีตุ๊กตาซอมบี้', role: 'Boss', asset: 'ZR_Z_BEAR', hp: 5200, atk: 130, def: 9, speed: 0.08, attackSpeed: 2.2, scale: 2.4, isBoss: true, hitsAllInCell: true, reward: { gold: 80 },
+    boss: { skillInterval: 9, phases: [{ at: 1, speed: 1, skills: ['summon'] }, { at: 0.66, speed: 1.15, skills: ['summon', 'stomp'] }, { at: 0.33, speed: 1.4, skills: ['summon', 'roar', 'fireRain'] }], summon: 'ZR_BEAR', rainType: 'poison' }, desc: 'บอสทุก 10 เวฟ เรียกหมีตุ๊กตา กระทืบ คำราม' });
+  RK.Data.zrZombies = ['ZR_BEAR', 'ZR_CHICK', 'ZR_DUCK', 'ZR_SQUIRREL', 'ZR_PANDA', 'ZR_PIG', 'ZR_PENGUIN', 'ZR_SHEEP', 'ZR_HEDGEHOG', 'ZR_DEER', 'ZR_GHOST', 'ZR_COW', 'ZR_WOLF', 'ZR_SHARK', 'ZR_ELEPHANT'];
+})();

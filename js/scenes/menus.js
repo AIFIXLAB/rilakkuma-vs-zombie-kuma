@@ -44,7 +44,7 @@
         [R(1009, 403, 204, 170), go(Scenes.missions)],
         [R(1224, 403, 213, 170), go(Scenes.collection, { upgrade: true })],
         [R(1447, 403, 210, 170), go(Scenes.collection)],
-        [R(649, 600, 442, 187), go(Scenes.event, { id: RK.EventsSys.active().id })],
+        [R(649, 600, 442, 187), go(Scenes.zrush, {})],   // ★ Zombie Rush event banner (v1.4) — other events: the events button
         [R(1104, 616, 133, 157), go(Scenes.shop)],
         [R(1251, 616, 129, 157), go(Scenes.gacha)],
         [R(1391, 616, 129, 157), go(Scenes.eventsList)],
@@ -81,15 +81,13 @@
       UI.btn(ctx, { x: 1380, y: 842, w: 175, h: 64, label: lg.canClaim ? 'รับได้แล้ว!' : 'รับแล้ว ✓', color: lg.canClaim ? 'yellow' : 'gray', forcePill: true, size: 22 }, go(Scenes.login));
       // badges for claimables
       Scenes.dot(ctx, 1200, 418, RK.Missions.claimable()); Scenes.dot(ctx, 1640, 630, RK.Pass.claimable()); Scenes.dot(ctx, 130, 520, lg.canClaim ? 1 : 0);
-      const ev = RK.EventsSys.active();
-      // live event banner (covers the painted Halloween example text)
-      ctx.fillStyle = '#5B2C7A'; UI.roundRect(ctx, 664, 614, 270, 156, 18); ctx.fill();
-      ctx.fillStyle = '#7B3FA0'; UI.roundRect(ctx, 672, 622, 254, 140, 14); ctx.fill();
-      UI.text(ctx, 'กิจกรรมพิเศษ!', 799, 646, { size: 22, color: '#FFB3D9' });
-      UI.text(ctx, ev.nameTH, 799, 690, { size: 34, color: '#FFE14D', outlineColor: '#3a1a40', maxW: 240 });
-      UI.text(ctx, 'เหลือ ' + Math.ceil((RK.EventsSys.endsAt() - Date.now()) / 86400000) + ' วัน · แตะเพื่อเล่น', 799, 738, { size: 16, outline: false, color: '#fff' });
-      ctx.fillStyle = '#FFF4DE'; UI.roundRect(ctx, 936, 640, 140, 135, 20); ctx.fill();
-      A.fitImg(ctx, A.get(ev.banner), 940, 640, 132, 130, true);
+      // ★ Zombie Rush event banner (user art) over the painted event panel
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300);
+      ctx.fillStyle = '#3A1550'; UI.roundRect(ctx, 652, 603, 436, 181, 20); ctx.fill();
+      ctx.save(); UI.roundRect(ctx, 658, 609, 424, 169, 16); ctx.clip(); A.drawFit(ctx, 'ZR_BANNER', 658, 609, 424, 141); ctx.restore();
+      ctx.fillStyle = `rgba(255,111,181,${0.75 + 0.25 * pulse})`; UI.roundRect(ctx, 700, 748, 340, 34, 17); ctx.fill();
+      UI.text(ctx, 'แตะเพื่อเล่น ♾ เดี่ยว / ออนไลน์', 870, 765, { size: 20, color: '#fff', outlineColor: '#7A1F55' });
+      ctx.strokeStyle = `rgba(255,225,77,${0.5 + 0.5 * pulse})`; ctx.lineWidth = 4; UI.roundRect(ctx, 652, 603, 436, 181, 20); ctx.stroke();
     }
   });
   Scenes.openStory = function () {
@@ -246,13 +244,22 @@
     const pw = RK.Prog.teamPower(RK.Save.deck);
     UI.text(ctx, `Wave ${st.mode === 'endless' || st.endless ? '∞' : st.waves.length} · โดนัทเริ่ม ${st.startingDonut} · พลังแนะนำ ${st.recommendedPower || '-'}`, x + w / 2, y + 80, { size: 20, color: '#9A6A3A', outline: false });
     UI.text(ctx, `พลังทีมของคุณ ${pw}`, x + w / 2, y + 106, { size: 20, color: pw >= (st.recommendedPower || 0) ? '#3E9A2B' : '#D33', outline: false });
-    const ens = []; (st.waves || []).forEach(wv => wv.spawns.forEach(g => { if (!ens.includes(g.enemy)) ens.push(g.enemy); }));
+    const ens = st.zr ? ['ZR_TEDDY_KING'].concat(D.zrZombies) : []; (st.waves || []).forEach(wv => wv.spawns.forEach(g => { if (!ens.includes(g.enemy)) ens.push(g.enemy); }));
     ens.slice(0, Math.floor((w - 40) / 70)).forEach((id, i) => { const e = D.enemies[id]; A.fitImg(ctx, A.get(e.asset), x + 24 + i * 70, y + 114, 62, 64, true); if (e.isBoss || e.miniBoss) UI.text(ctx, 'BOSS', x + 55 + i * 70, y + 122, { size: 13, color: '#FF6B6B' }); });
     Scenes.rewardRows(ctx, st, x + 16, y + 186, w - 32);
     (st.stars || []).forEach((s, i) => UI.text(ctx, `★ ${s.text}`, x + 30 + i * 205, y + h - 22, { size: 16, align: 'left', color: ((sd.stages[st.id] || { stars: [] }).stars[i]) ? '#3E9A2B' : '#9A6A3A', outline: false, maxW: 200 }));
   };
   // "what do I get?" — exact rewards from RK.Rewards (the same function win() uses): first clear vs replay
   Scenes.rewardRows = function (ctx, st, x, y, w) {
+    if (st && st.zr) {   // Zombie Rush: per-wave pot + milestone chests
+      const coop = st.mode === 'coop', w1 = D.zrWaveReward(1, coop), w10 = D.zrWaveReward(10, coop);
+      UI.text(ctx, 'รางวัลสะสมทุกเวฟ (ยิ่งเวฟสูงยิ่งเยอะ):', x + 8, y + 6, { size: 18, align: 'left', color: '#6B3F1C', outline: false });
+      let ix = x + 8; Object.keys(w1).forEach(k => { UI.item(ctx, k, w1[k], ix, y + 22, 54); ix += 60; });
+      UI.text(ctx, 'เวฟ 10:', ix + 10, y + 50, { size: 17, align: 'left', color: '#2477B8', outline: false });
+      ix += 80; ['zrTicket', 'gems', 'tickets', 'crystal'].forEach(k => { UI.item(ctx, k, w10[k], ix, y + 22, 54); ix += 60; });
+      UI.text(ctx, (coop ? 'ทั้งสองคนได้รางวัลเต็ม · ' : '') + 'กดหยุด → จบเกมรับรางวัลได้ทุกเมื่อ · หลุด/ปิดเว็บรางวัลไม่หาย', x + 8, y + 100, { size: 16, align: 'left', color: '#9A6A3A', outline: false, maxW: w - 16 });
+      return;
+    }
     if (st && st.endless && st.mode === 'coop') {   // CO-OP endless: show what one cleared wave gives + milestones
       const w1 = D.coopEndlessWaveReward(1), w10 = D.coopEndlessWaveReward(10);
       UI.text(ctx, 'รางวัลสะสมทุกเวฟ (ยิ่งเวฟสูงยิ่งเยอะ):', x + 8, y + 6, { size: 18, align: 'left', color: '#6B3F1C', outline: false });
@@ -293,10 +300,11 @@
     init(a) { this.boost = []; },
     draw(ctx) {
       const st = D.stages[this.args.stageId];
-      Scenes.frame(ctx, { title: st.mode === 'endless' ? 'โหมดไม่รู้จบ' : st.name, bg: D.maps[st.map].asset, back: this.args.back || (() => E.setScene(st.mode === 'farm' ? Scenes.farm : st.mode === 'event' ? Scenes.event : st.mode === 'endless' ? Scenes.lobby : Scenes.modes, { id: st.event })) });
+      Scenes.frame(ctx, { title: st.zr ? 'Zombie Rush!' : st.mode === 'endless' ? 'โหมดไม่รู้จบ' : st.name, bg: D.maps[st.map].asset, back: this.args.back || (() => E.setScene(st.zr ? Scenes.zrush : st.mode === 'farm' ? Scenes.farm : st.mode === 'event' ? Scenes.event : st.mode === 'endless' ? Scenes.lobby : Scenes.modes, { id: st.event })) });
       Scenes.stageInfo(ctx, st, 40, 120, 800, 380);
       if (st.desc) UI.text(ctx, st.desc, 440, 525, { size: 22, color: '#FFFFFF', maxW: 780 });
-      if (st.mode === 'endless') { UI.text(ctx, `สถิติสูงสุด: WAVE ${RK.Save.data.endless.best}`, 440, 420, { size: 26, color: '#6B3F1C', outline: false }); }
+      if (st.zr) UI.text(ctx, `สถิติสูงสุด: ผ่าน ${(RK.Save.data.zrSolo || { best: 0 }).best} เวฟ`, 440, 420, { size: 26, color: '#6B3F1C', outline: false });
+      else if (st.mode === 'endless') { UI.text(ctx, `สถิติสูงสุด: WAVE ${RK.Save.data.endless.best}`, 440, 420, { size: 26, color: '#6B3F1C', outline: false }); }
       if (this.args.practice) UI.text(ctx, 'โหมดฝึก: กิจกรรมนี้ยังไม่เปิด — เล่นได้แต่ไม่ได้รางวัลกิจกรรม', 440, 440, { size: 20, color: '#D33', outline: false });
       UI.panel(ctx, 870, 120, 780, 380, {});
       Scenes.teamStrip(ctx, 890, 136, 740, Scenes.pre);

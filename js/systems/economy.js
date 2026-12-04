@@ -23,6 +23,7 @@
       if (D.equipment[key]) return { icon: D.equipment[key].icon, name: D.equipment[key].name };
       if (D.costumes[key]) return { icon: 'ATK_DONUT_KUMA', name: 'ชุด ' + D.costumes[key].name, costume: key };
       if (D.characters[key]) return { icon: D.characters[key].asset, name: D.characters[key].nameTH };
+      if (key === 'FRAG_ZR') return { icon: 'ZR_CAPSULE', name: 'เศษฮีโร่ Zombie Rush (สุ่ม)', frag: true };
       if (key.startsWith('FRAG_')) { const c = D.characters[key.slice(5)]; return { icon: c.asset, name: 'เศษ ' + c.nameTH, frag: true }; }
       if (key.startsWith('ZCARD_')) { const z = D.enemies[key.slice(6)]; return { icon: z.asset, name: 'การ์ด ' + z.nameTH }; }
       if (key === 'randomBox') return { icon: 'UI_ICON_MYSTERY_BOX', name: 'กล่องสุ่ม' };
@@ -46,10 +47,11 @@
         else if (D.equipment[key]) { sd.equipInv[key] = (sd.equipInv[key] || 0) + q; push(key, q); }
         else if (D.costumes[key]) { if (sd.costumes[key]) { Eco.add('gems', 30); push('gems', 30, { note: 'ชุดซ้ำ → เพชร' }); } else { sd.costumes[key] = true; push(key, 1); } }
         else if (D.characters[key]) out.push(...Eco.giveCharacter(key));
+        else if (key === 'FRAG_ZR') { const id = D.zrHeroes[Math.floor(Math.random() * D.zrHeroes.length)]; sd.characters.fragments[id] = (sd.characters.fragments[id] || 0) + q; push('FRAG_' + id, q); }
         else if (key.startsWith('FRAG_')) { const id = key.slice(5); sd.characters.fragments[id] = (sd.characters.fragments[id] || 0) + q; push(key, q); }
         else if (key.startsWith('ZCARD_')) { const id = key.slice(6); if (sd.zombies.owned[id]) { Eco.add('gold', 300); push('gold', 300, { note: 'การ์ดซ้ำ' }); } else { sd.zombies.owned[id] = true; push(key, 1, { isNew: true }); } }
         else if (key === 'fragments') {          // random fragments of characters the player can still grow
-          const pool = Object.keys(D.characters).filter(id => id !== 'FACTORY');
+          const pool = Object.keys(D.characters).filter(id => id !== 'FACTORY' && !D.characters[id].eventOnly);
           const id = pool[Math.floor(Math.random() * pool.length)];
           sd.characters.fragments[id] = (sd.characters.fragments[id] || 0) + q; push('FRAG_' + id, q);
         }

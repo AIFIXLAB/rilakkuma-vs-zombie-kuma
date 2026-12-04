@@ -11,7 +11,7 @@
     if (!shop.dynamic) return shop.items.map((it, i) => Object.assign({ key: tab + i }, it));
     if (shop.dynamic === 'characters') {
       const out = [];
-      Object.keys(D.characters).filter(id => id !== 'FACTORY').forEach(id => {
+      Object.keys(D.characters).filter(id => id !== 'FACTORY' && !D.characters[id].eventOnly).forEach(id => {
         const c = D.characters[id];
         if (!RK.Save.isOwned(id)) out.push({ key: 'ch_' + id, type: 'character', id, qty: 1, price: CHAR_PRICE[c.rarity], cur: 'gems', limit: 1 });
         else out.push({ key: 'fr_' + id, type: 'fragment', id: 'FRAG_' + id, qty: 10, price: 800 + { Common: 0, Rare: 400, Epic: 1200, Legend: 2400 }[c.rarity], cur: 'gold', limit: 5, daily: true });
@@ -146,7 +146,7 @@
     },
     draw(ctx) {
       const b = D.gachaBanners[this.tab], sd = RK.Save.data;
-      Scenes.frame(ctx, { title: 'สุ่มกาชา', cur: ['gold', 'gems', 'tickets', 'zticket'] });
+      Scenes.frame(ctx, { title: 'สุ่มกาชา', cur: b.currency === 'zrTicket' ? ['gold', 'gems', 'tickets', 'zrTicket'] : ['gold', 'gems', 'tickets', 'zticket'] });
       UI.tabs(ctx, D.gachaBanners.map(x => x.nameTH), this.tab, 30, 112, 1610, 62, i => this.tab = i);
       UI.panel(ctx, 40, 200, 1000, 700, {});
       const bg = Scenes.blurBg('BG_SELECT_TOWN'); if (bg) { ctx.save(); UI.roundRect(ctx, 60, 220, 960, 520, 20); ctx.clip(); ctx.drawImage(bg, 60, 220, 960, 540); ctx.restore(); }
@@ -174,7 +174,7 @@
         if (!h.length) UI.text(ctx, 'ยังไม่มีประวัติ', bx.x + bx.w / 2, bx.y + 200, { size: 26, color: '#9A6A3A', outline: false });
         h.forEach((x, i) => { const d = new Date(x.t); UI.text(ctx, `${d.toLocaleDateString('th-TH')} ${d.toLocaleTimeString('th-TH').slice(0, 5)}`, bx.x + 50, bx.y + 80 + i * 44, { size: 18, align: 'left', color: '#9A6A3A', outline: false }); UI.text(ctx, x.rarity, bx.x + 300, bx.y + 80 + i * 44, { size: 20, align: 'left', color: UI.RAR[x.rarity], outline: false }); UI.text(ctx, x.name, bx.x + 420, bx.y + 80 + i * 44, { size: 20, align: 'left', color: '#6B3F1C', outline: false, maxW: 520 }); });
       }, buttons: [{ label: 'ปิด', color: 'green', forcePill: true }] }));
-      UI.text(ctx, b.ticket ? `ใช้ตั๋วก่อนอัตโนมัติ (มี ${tk})` : 'ตู้นี้ใช้ทอง', 1350, 790, { size: 20, color: '#9A6A3A', outline: false });
+      UI.text(ctx, b.ticket ? `ใช้ตั๋วก่อนอัตโนมัติ (มี ${tk})` : `ตู้นี้ใช้${RK.Eco.info(b.currency).name} (มี ${RK.Eco.fmt(RK.Eco.get(b.currency))})`, 1350, 790, { size: 20, color: '#9A6A3A', outline: false });
     }
   });
 })();

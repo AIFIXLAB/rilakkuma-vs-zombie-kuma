@@ -7,7 +7,7 @@
   const RORDER = { Legend: 0, Epic: 1, Rare: 2, Common: 3 };
   const charList = role => Object.keys(D.characters).filter(id => role === 'All' || D.characters[id].role === role)
     .sort((a, b) => (RK.Save.isOwned(b) - RK.Save.isOwned(a)) || RORDER[D.characters[a].rarity] - RORDER[D.characters[b].rarity] || D.characters[a].cost - D.characters[b].cost);
-  const unlockHow = id => { for (const k in D.stages) { const r = D.stages[k].reward; if (r && r.unlock && r.unlock.includes(id)) return `ผ่านด่าน ${k}`; } return 'สุ่มกาชา / ร้านตัวละคร / สะสมเศษ'; };
+  const unlockHow = id => { if (D.characters[id] && D.characters[id].eventOnly) return 'อีเว้นท์ Zombie Rush: ตู้กาชา / แลกด้วยตั๋ว'; for (const k in D.stages) { const r = D.stages[k].reward; if (r && r.unlock && r.unlock.includes(id)) return `ผ่านด่าน ${k}`; } return 'สุ่มกาชา / ร้านตัวละคร / สะสมเศษ'; };
   Scenes.unlockHow = unlockHow;
 
   Scenes.collection = Scenes.make({
@@ -130,7 +130,7 @@
       const rec = own ? RK.Save.char(id) : RK.Save._freshChar();
       const st = P.stats(id, rec);
       if (rec.awakened) { ctx.fillStyle = `rgba(255,215,60,${0.3 + Math.sin(this.t * 3) * 0.1})`; ctx.beginPath(); ctx.ellipse(325, 340, 190, 210, 0, 0, Math.PI * 2); ctx.fill(); }
-      if (c.aura) { const g = ctx.createRadialGradient(325, 360, 20, 325, 360, 230); g.addColorStop(0, c.aura + 'CC'); g.addColorStop(1, c.aura + '00'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(325, 350, 220, 230, 0, 0, Math.PI * 2); ctx.fill(); }
+      if (c.glow) { const g = ctx.createRadialGradient(325, 360, 20, 325, 360, 230); g.addColorStop(0, c.glow + 'CC'); g.addColorStop(1, c.glow + '00'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(325, 350, 220, 230, 0, 0, Math.PI * 2); ctx.fill(); }
       A.fitImg(ctx, own ? A.skin(c.isFactory ? 'FACTORY_LV1' : c.asset, rec.costume) : A.silhouette(c.isFactory ? 'FACTORY_LV1' : c.asset), 140, 150, 370, 380, true);
       UI.box(ctx, 130, 545, 390, 40, UI.RAR[c.rarity], null, 20); UI.text(ctx, `${c.rarity} · ${c.role}${c.kind ? ' · ' + c.kind : ''}`, 325, 565, { size: 20, maxW: 370 });
       UI.text(ctx, c.name, 325, 610, { size: 26, color: '#6B3F1C', outline: false, maxW: 400 });

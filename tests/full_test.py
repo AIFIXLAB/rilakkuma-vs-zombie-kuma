@@ -25,7 +25,7 @@ async def main():
         await pg.touchscreen.tap(box['x'] + 850 / 1672 * box['w'], box['y'] + 697 / 941 * box['h']); await pg.wait_for_timeout(100)
         rec('Boot', 'แตะจริง "เริ่มเกม" → เมนูหลัก', await ev('RK.Engine.scene===RK.Scenes.lobby'))
         spots = {'missions': (1100, 480), 'collection': (1540, 480), 'shop': (1170, 690), 'gacha': (1315, 690), 'eventsList': (1455, 690), 'pass': (1590, 690), 'gift': (78, 200), 'ranking': (78, 330),
-                 'friends': (78, 440), 'login': (78, 560), 'news': (78, 680), 'modes': (1470, 260), 'event': (760, 690), 'profile': (250, 70)}
+                 'friends': (78, 440), 'login': (78, 560), 'news': (78, 680), 'modes': (1470, 260), 'zrush': (760, 690), 'profile': (250, 70)}
         okn = []
         for name, (x, y) in spots.items():
             await ev("RK.Engine.setScene(RK.Scenes.lobby)"); await ev(f'RK.Engine.tap({x},{y})')
@@ -37,7 +37,7 @@ async def main():
         rec('Menu', 'โหมดไม่รู้จบ → หน้าเตรียมด่าน', await ev("RK.Engine.scene===RK.Scenes.pre && RK.Scenes.pre.args.stageId==='ENDLESS'"))
         rec('Data', 'ด่านเนื้อเรื่องครบ 120 ด่าน (8 เมือง × 15)', await ev("Object.values(RK.Data.stages).filter(s=>s.mode==='story').length") == 120)
         rec('Data', 'ด่าน 10 มีมินิบอส / ด่าน 15 มีบอส ทุกเมือง', await ev("RK.Data.towns.every(t=>RK.Data.stages[`T${t.id}-S10`].waves.some(w=>w.spawns.some(g=>g.mini)) && RK.Data.stages[`T${t.id}-S15`].waves.some(w=>w.spawns.some(g=>g.boss)))"))
-        rec('Data', 'ตัวละคร 58 ตัว / กับดัก 15 / ศัตรู', await ev("[Object.keys(RK.Data.characters).length, Object.keys(RK.Data.traps).length, Object.keys(RK.Data.enemies).length].join('/')"), '')
+        rec('Data', 'ตัวละคร 66 ตัว / กับดัก 15 / ศัตรู', await ev("[Object.keys(RK.Data.characters).length, Object.keys(RK.Data.traps).length, Object.keys(RK.Data.enemies).length].join('/')"), '')
         rec('Data', 'โหมด: กิจกรรม 6×5 ด่าน, ท้าทาย 10, CO-OP 8', await ev("RK.Data.events.length*5 + RK.Data.challenges.length + RK.Data.coopStages.length") == 48)
 
         # ---------- Rotate & sell ----------

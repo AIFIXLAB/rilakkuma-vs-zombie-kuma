@@ -4,11 +4,18 @@
   const Loading = {
     p: 0,
     render(ctx) {
-      ctx.fillStyle = '#FFE9C7'; ctx.fillRect(0, 0, E.W, E.H);
-      RK.UI.text(ctx, 'RILAKKUMA vs ZOMBIE KUMA', E.W / 2, 380, { size: 60, color: '#FFD93B' });
+      const bg = RK.Assets.images.BG_ZR_LOADING;
+      if (bg) {   // Zombie Rush loading art (v1.4) — live progress drawn inside the painted "Now Loading..." bar
+        ctx.drawImage(bg, 0, 0, E.W, E.H);
+        ctx.fillStyle = '#3A1550'; RK.UI.roundRect(ctx, 545, 846, 582, 42, 21); ctx.fill();
+        ctx.fillStyle = '#FF6FB5'; RK.UI.roundRect(ctx, 549, 850, Math.max(34, 574 * this.p), 34, 17); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.35)'; RK.UI.roundRect(ctx, 553, 853, Math.max(26, 566 * this.p), 12, 6); ctx.fill();
+        RK.UI.text(ctx, `Now Loading... ${Math.round(this.p * 100)}%`, 836, 868, { size: 26, color: '#fff', outlineColor: '#3A1550' });
+        return;
+      }
+      ctx.fillStyle = '#2A1038'; ctx.fillRect(0, 0, E.W, E.H);
       ctx.fillStyle = '#8B5A2B'; RK.UI.roundRect(ctx, 436, 480, 800, 40, 20); ctx.fill();
       ctx.fillStyle = '#FF7FB0'; RK.UI.roundRect(ctx, 442, 486, Math.max(20, 788 * this.p), 28, 14); ctx.fill();
-      RK.UI.text(ctx, `กำลังโหลด ${Math.round(this.p * 100)}%`, E.W / 2, 570, { size: 30, color: '#8B5A2B', outline: false });
     }
   };
   window.addEventListener('load', () => {
@@ -17,7 +24,8 @@
     E.init();
     E.setScene(Loading);
     const boot = Array.from(new Set(RK.Assets.allSprites().concat(RK.Assets.BOOT_SCREENS)));
-    RK.Assets.load(boot, p => Loading.p = p).then(() => {
+    const minShow = performance.now() + 1200;   // let the loading art be seen even on a fast connection
+    RK.Assets.load(['BG_ZR_LOADING']).catch(() => {}).then(() => RK.Assets.load(boot, p => Loading.p = p)).then(() => new Promise(r => setTimeout(r, Math.max(0, minShow - performance.now())))).then(() => {
       RK.Assets.makeVariants();
       if (RK.Assets.failed.length) RK.UI.toast('โหลดภาพไม่สำเร็จ ' + RK.Assets.failed.length + ' ไฟล์', 4);
       E.setScene(RK.Scenes.title);

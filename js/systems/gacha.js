@@ -5,7 +5,7 @@
   const Gacha = RK.Gacha = {
     banner(id) { return D.gachaBanners.find(b => b.id === id); },
     pool(b, rarity) {
-      if (b.pool === 'characters') return Object.keys(D.characters).filter(id => id !== 'FACTORY' && D.characters[id].rarity === rarity);
+      if (b.pool === 'characters') return Object.keys(D.characters).filter(id => id !== 'FACTORY' && D.characters[id].rarity === rarity && (!D.characters[id].eventOnly || (b.rateUp || []).includes(id)));
       if (b.pool === 'zombies') return Object.keys(D.vsZombies).filter(id => D.zombieRarity(id) === rarity);
       if (b.pool === 'costumes') { const all = Object.keys(D.costumes).filter(k => k !== 'CS_DEFAULT'); return rarity === 'Legend' ? ['CS_GOLD', 'CS_SHADOW'] : rarity === 'Epic' ? ['CS_MIDNIGHT', 'CS_SAKURA', 'CS_OCEAN'] : all.filter(k => !['CS_GOLD', 'CS_SHADOW'].includes(k)); }
       return null;
@@ -16,7 +16,7 @@
       const out = [];
       for (const r of ['Legend', 'Epic', 'Rare', 'Common']) {
         const p = Gacha.pool(b, r) || []; if (!p.length) continue;
-        out.push([`${r} (${p.length} แบบ)`, (D.gachaRates[r] * 100).toFixed(1) + '%']);
+        out.push([`${r} (${p.length} แบบ)`, ((b.rates || D.gachaRates)[r] * 100).toFixed(1) + '%']);
       }
       if (b.rateUp) out.push(['Rate-Up: ' + b.rateUp.map(id => D.characters[id].name).join(', '), `${b.rateUpShare * 100}% ของระดับ`]);
       if (b.pity) out.push([`Pity: ครั้งที่ ${b.pity} การันตี Legend`, '']);
@@ -44,7 +44,7 @@
           results.push({ rarity, got: RK.Eco.grant(rw) }); continue;
         }
         sd.gacha.pity[b.id]++;
-        rarity = rollRarity(D.gachaRates);
+        rarity = rollRarity(b.rates || D.gachaRates);
         if (b.pity && sd.gacha.pity[b.id] >= b.pity) rarity = 'Legend';
         if (n === 10 && i === 9 && !results.some(r => r.rarity !== 'Common') && rarity === 'Common') rarity = 'Rare';
         if (rarity === 'Legend') sd.gacha.pity[b.id] = 0;

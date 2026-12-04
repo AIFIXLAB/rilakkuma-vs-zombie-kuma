@@ -154,6 +154,99 @@
     }
   });
 
+
+  // ===== ★ ZOMBIE RUSH! event hub (v1.4): infinite waves solo / online, 8 rare heroes, event gacha + exchange =====
+  const ZR_PRICE = 300, ZR_FRAG_PRICE = 120, ZR_FRAG_QTY = 40;
+  Scenes.zrush = Scenes.make({
+    init(a) {
+      this.tab = a.tab || 0;
+      const sd = RK.Save.data;
+      if (!sd.zrGift) { sd.zrGift = 1; const got = RK.Eco.grant({ zrTicket: 30, gems: 100 }); RK.Save.save('zr-gift'); setTimeout(() => UI.showRewards('ของขวัญเปิดอีเว้นท์ Zombie Rush!', got), 200); }
+    },
+    draw(ctx) {
+      const sd = RK.Save.data, H = D.zrHeroes;
+      Scenes.frame(ctx, { title: 'Zombie Rush!', bg: 'MAP_ZR', back: () => E.setScene(Scenes.lobby), cur: ['gold', 'gems', 'zrTicket'] });
+      UI.tabs(ctx, ['เล่นอีเว้นท์', 'ฮีโร่หายาก 8 ตัว', 'ซอมบี้อีเว้นท์', 'สถิติ'], this.tab, 40, 110, 1600, 62, i => this.tab = i);
+      const best = k => (sd[k] || { best: 0 }).best;
+      if (this.tab === 0) {
+        UI.panel(ctx, 40, 190, 930, 720, {});
+        A.drawFit(ctx, 'ZR_BANNER', 60, 205, 890, 297);
+        // featured heroes strip
+        H.forEach((id, i) => { const x = 66 + i * 110, own = RK.Save.isOwned(id);
+          UI.box(ctx, x, 515, 102, 112, own ? '#FFF4D6' : '#EFE6F7', '#F0A81A', 14); A.fitImg(ctx, own ? A.get(D.characters[id].asset) : A.silhouette(D.characters[id].asset), x + 4, 519, 94, 92, true);
+          if (own) UI.text(ctx, '✓', x + 88, 530, { size: 20, color: '#3E9A2B' });
+          UI.area(R(x, 515, 102, 112), () => { this.tab = 1; }); });
+        // per-wave rewards / milestones
+        UI.text(ctx, 'รางวัลสะสมเพิ่มตามจำนวนเวฟ (ยิ่งรอดนานยิ่งได้เยอะ)', 505, 655, { size: 22, color: '#6B3F1C', outline: false });
+        D.zrMilestones.forEach(([w, chest], i) => {
+          const x = 62 + i * 178; let tot = {}; for (let k = 1; k <= w; k++) { const g = D.zrWaveReward(k); for (const q in g) tot[q] = (tot[q] || 0) + g[q]; }
+          UI.box(ctx, x, 675, 170, 220, '#FFF9EE', '#D9B98C', 16);
+          A.fitImg(ctx, A.get(chest), x + 35, 680, 100, 80, true);
+          UI.text(ctx, `ผ่าน ${w} เวฟ`, x + 85, 772, { size: 20, color: '#A54FE0', outline: false });
+          UI.text(ctx, `🪙 ${RK.Eco.fmt(tot.gold)}`, x + 85, 804, { size: 18, color: '#6B3F1C', outline: false });
+          A.drawFit(ctx, 'ZR_ICON_TICKET', x + 22, 818, 38, 32); UI.text(ctx, `×${tot.zrTicket}`, x + 98, 836, { size: 19, color: '#6B3F1C', outline: false });
+          UI.text(ctx, `💎 ${tot.gems || 0}${tot.tickets ? ' · 🎫' + tot.tickets : ''}`, x + 85, 872, { size: 17, color: '#2477B8', outline: false });
+        });
+        // play panel
+        UI.panel(ctx, 990, 190, 650, 720, {});
+        UI.text(ctx, 'อีเว้นท์จำกัดเวลา · ซอมบี้บุกไม่รู้จบ ♾', 1315, 230, { size: 24, color: '#A54FE0', outline: false });
+        UI.btn(ctx, { x: 1030, y: 262, w: 570, h: 116, label: '▶ เล่นคนเดียว', color: 'pink', forcePill: true, size: 38 }, () => Scenes.prebattle('ZR-SOLO', { back: () => E.setScene(Scenes.zrush, {}) }));
+        UI.text(ctx, `สถิติของคุณ: ผ่าน ${best('zrSolo')} เวฟ`, 1315, 398, { size: 20, color: '#9A6A3A', outline: false });
+        UI.btn(ctx, { x: 1030, y: 425, w: 570, h: 116, label: '👫 เล่นกับเพื่อน (ออนไลน์)', color: 'blue', forcePill: true, size: 34 }, () => { RK.Online.setCfg({ mode: 'zrCoop' }); E.setScene(Scenes.online, { view: 'create' }); });
+        UI.text(ctx, `สร้างห้อง → ส่งรหัสให้เพื่อน · รางวัล ×1.3 ทั้งสองคน · สถิติทีม ${best('zrCoop')} เวฟ`, 1315, 561, { size: 18, color: '#9A6A3A', outline: false, maxW: 600 });
+        UI.btn(ctx, { x: 1030, y: 590, w: 570, h: 100, label: '🎰 ตู้กาชา Zombie Rush', color: 'yellow', forcePill: true, size: 32 }, () => E.setScene(Scenes.gacha, { tab: D.gachaBanners.findIndex(b => b.id === 'ZR') }));
+        UI.btn(ctx, { x: 1030, y: 705, w: 570, h: 90, label: `🎁 แลกฮีโร่ (${ZR_PRICE} ตั๋ว/ตัว)`, color: 'green', forcePill: true, size: 28 }, () => { this.tab = 1; });
+        A.drawFit(ctx, 'ZR_ICON_TICKET', 1100, 815, 64, 54);
+        UI.text(ctx, `ตั๋ว Zombie Rush ของคุณ: ${RK.Eco.fmt(RK.Eco.get('zrTicket'))}`, 1180, 842, { size: 26, color: '#6B3F1C', outline: false, align: 'left' });
+      } else if (this.tab === 1) {
+        H.forEach((id, i) => {
+          const c = D.characters[id], own = RK.Save.isOwned(id), r = R(40 + (i % 4) * 402, 190 + Math.floor(i / 4) * 360, 388, 345);
+          UI.rarityFrame(ctx, r.x, r.y, r.w, r.h, 'Legend');
+          ctx.fillStyle = 'rgba(255,215,80,0.22)'; ctx.beginPath(); ctx.ellipse(r.x + 110, r.y + 130, 100, 105, 0, 0, Math.PI * 2); ctx.fill();
+          A.fitImg(ctx, own ? A.get(c.asset) : A.silhouette(c.asset), r.x + 10, r.y + 22, 200, 210, true);
+          UI.text(ctx, 'Legend ★ อีเว้นท์', r.x + 300, r.y + 34, { size: 17, color: '#F0A81A' });
+          UI.text(ctx, c.nameTH, r.x + 300, r.y + 70, { size: 20, color: '#6B3F1C', outline: false, maxW: 170 });
+          UI.para(ctx, c.kind, r.x + 220, r.y + 98, 160, { size: 16 });
+          UI.text(ctx, `${c.role} · ราคา ${c.cost} 🍩`, r.x + 300, r.y + 222, { size: 15, color: '#9A6A3A', outline: false, maxW: 170 });
+          UI.text(ctx, own ? `มีแล้ว ✓ · เศษ ${sd.characters.fragments[id] || 0}` : 'ยังไม่มี', r.x + r.w / 2, r.y + 254, { size: 18, color: own ? '#3E9A2B' : '#B05050', outline: false });
+          const price = own ? ZR_FRAG_PRICE : ZR_PRICE, can = RK.Eco.get('zrTicket') >= price;
+          UI.btn(ctx, { x: r.x + 16, y: r.y + 268, w: 230, h: 50, label: own ? `เศษ ×${ZR_FRAG_QTY} · ${price}` : `แลก ${price} ตั๋ว`, color: can ? (own ? 'blue' : 'pink') : 'gray', forcePill: true, size: 20, disabled: !can, tapDisabled: true, why: 'ตั๋ว Zombie Rush ไม่พอ — เล่นอีเว้นท์เพื่อสะสม' }, () => {
+            if (!can) return UI.toast('ตั๋ว Zombie Rush ไม่พอ — เล่นอีเว้นท์เพื่อสะสม');
+            UI.confirm(own ? 'แลกเศษฮีโร่' : 'แลกฮีโร่อีเว้นท์', [own ? `ใช้ ${price} ตั๋ว แลกเศษ ${c.nameTH} ×${ZR_FRAG_QTY}` : `ใช้ ${price} ตั๋ว แลก ${c.nameTH}`], () => {
+              if (!RK.Eco.spend('zrTicket', price)) return;
+              const got = own ? RK.Eco.grant({ ['FRAG_' + id]: ZR_FRAG_QTY }) : RK.Eco.giveCharacter(id);
+              RK.Save.save('zr-exchange'); UI.showRewards('แลกสำเร็จ!', got);
+            });
+          });
+          UI.btn(ctx, { x: r.x + 256, y: r.y + 268, w: 116, h: 50, label: 'ดู', color: 'yellow', forcePill: true, size: 20 }, () => E.setScene(Scenes.detail, { id, list: H, back: { scene: Scenes.zrush, args: { tab: 1 } } }));
+        });
+      } else if (this.tab === 2) {
+        const all = D.zrZombies.concat(['ZR_ELEPHANT_KING', 'ZR_TEDDY_KING']);
+        all.forEach((id, i) => {
+          const z = D.enemies[id], r = R(40 + (i % 6) * 268, 190 + Math.floor(i / 6) * 240, 256, 228), boss = z.isBoss || z.miniBoss;
+          UI.box(ctx, r.x, r.y, r.w, r.h, '#FFF9EE', boss ? '#FF6B6B' : '#B58AD6', 18);
+          A.fitImg(ctx, A.get(z.asset), r.x + 8, r.y + 8, 124, 150, true);
+          UI.text(ctx, z.nameTH, r.x + r.w / 2, r.y + 176, { size: 17, color: boss ? '#D33' : '#6B3F1C', outline: false, maxW: r.w - 14 });
+          UI.para(ctx, z.desc || '', r.x + 136, r.y + 20, 112, { size: 14 });
+          UI.text(ctx, `HP ${z.hp}${z.armorHp ? '+' + z.armorHp : ''}${z.shieldHp ? '+' + z.shieldHp : ''} · ATK ${z.atk}`, r.x + r.w / 2, r.y + 206, { size: 15, color: '#9A6A3A', outline: false });
+          UI.area(r, () => Scenes.zombieInfo(id));
+        });
+      } else {
+        [['zrSolo', 'เล่นคนเดียว'], ['zrCoop', 'ออนไลน์กับเพื่อน']].forEach(([k, label], j) => {
+          const x = 60 + j * 800, rec = sd[k] || { best: 0, scores: [] };
+          UI.panel(ctx, x, 190, 760, 700, {});
+          UI.text(ctx, `${label} · สถิติสูงสุด ${rec.best} เวฟ`, x + 380, 240, { size: 30, color: '#A54FE0', outline: false });
+          if (!rec.scores.length) UI.text(ctx, 'ยังไม่มีสถิติ — ไปเล่นกันเลย!', x + 380, 400, { size: 24, color: '#9A6A3A', outline: false });
+          rec.scores.slice(0, 10).forEach((sc, i) => {
+            UI.text(ctx, `${i + 1}.`, x + 60, 300 + i * 56, { size: 24, color: '#6B3F1C', outline: false });
+            UI.text(ctx, `${sc.wave} เวฟ · กำจัด ${sc.kills}`, x + 100, 300 + i * 56, { size: 24, align: 'left', color: '#6B3F1C', outline: false });
+            UI.text(ctx, `${sc.names || ''} · ${sc.date || ''}`, x + 720, 300 + i * 56, { size: 18, align: 'right', color: '#9A6A3A', outline: false, maxW: 330 });
+          });
+        });
+      }
+    }
+  });
+
   // ===== ด่านล่ารางวัล (farming): 4 farms × 5 tiers, full rewards every clear — gold / materials / EXP+fragments / gems =====
   Scenes.farm = Scenes.make({
     init(a) { this.farm = a.farm || this.farm || 'GOLD'; },

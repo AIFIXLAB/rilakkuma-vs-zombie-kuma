@@ -253,7 +253,7 @@ RK.Data.vsStartingZombies = ['ZOM_NORMAL', 'ZOM_NURSE', 'ZOM_CONE', 'ZOM_BUCKET'
   function hero(id, base, tone, rarity, nameTH, name, kind, desc, stats, attack, branches, skillName) {
     const b = C[base];
     C[id] = Object.assign({ id, name, nameTH, role: 'Attacker', rarity, asset: id, kind, description: desc, def: 2, cooldown: rarity === 'Legend' ? 20 : rarity === 'Epic' ? 16 : 12,
-      variant: { base: b.asset, tint: TONES[tone][0], amount: TONES[tone][1], dark: TONES[tone][2] }, aura: AURA[tone], tone, special: true,
+      variant: { base: b.asset, tint: TONES[tone][0], amount: TONES[tone][1], dark: TONES[tone][2] }, glow: AURA[tone], tone, special: true,
       attack: Object.assign({ projectile: 'DONUT_NORMAL', projectileSpeed: 8, damageType: 'normal' }, attack),
       skill: { name: skillName, desc: 'ATK +5%/เลเวล' }, passive: kind, branches }, stats);
   }
@@ -306,4 +306,50 @@ RK.Data.vsStartingZombies = ['ZOM_NORMAL', 'ZOM_NURSE', 'ZOM_CONE', 'ZOM_BUCKET'
     'ฉีดน้ำแรงดันสูงรัว 3 นัด ทะลุได้ 2 ตัว เล็งแถวซ้าย/ขวาได้', { hp: 360, atk: 12, attackSpeed: 1.25, range: 8, cost: 150 },
     { pattern: 'burst', shots: 3, burstGap: 0.1, aim3: true, pierce: true, maxHits: 2, projectileTint: 'green', projectileScale: 0.7, projectileSpeed: 10 }, br(AS, RG, AT), 'Jet Stream');
   RK.Data.specialHeroes = Object.keys(C).filter(id => C[id].special);
+})();
+
+// ===================== Zombie Rush event heroes (v1.4) — 8 rare Legend heroes, art by the user =====================
+// Event-only: not in normal gacha pools / character shop / random fragments. Get them from the Zombie Rush event
+// (event gacha or exchange with event tickets). Stronger than the gold heroes to match their event price.
+(function () {
+  const C = RK.Data.characters;
+  const br = (a, b, c) => [a, b, c].map(x => ({ name: x[0], desc: x[1], mods: x[2] }));
+  const AS = ['Overclock', 'ยิงเร็วขึ้น 25%', { as: 0.75 }], HP = ['Iron Body', 'HP ×1.7 DEF +4', { hp: 1.7, def: 4 }], AT = ['Max Power', 'ATK ×1.5', { atk: 1.5 }], RG = ['Long Range', 'ระยะ +2', { range: 2 }];
+  function zr(id, art, o) {
+    C[id] = Object.assign({ id, asset: art, rarity: 'Legend', role: 'Attacker', def: 4, cooldown: 20, eventOnly: 'ZR', zr: true, branches: br(AS, HP, AT) }, o);
+    C[id].attack = Object.assign({ projectile: 'DONUT_NORMAL', projectileSpeed: 9, damageType: 'normal' }, o.attack);
+  }
+  zr('ZR_KITTY', 'ZR_HERO_KITTY', { name: 'Hello Kitty Heart Blaster', nameTH: 'คิตตี้ ไดร์หัวใจ', kind: 'ยิงรัวหัวใจ 6 นัด · เล็ง 3 แถว · ฮีล', glow: '#FF6F91',
+    description: 'ไดร์เป่าผมยิงหัวใจรัวชุดละ 6 นัด เล็งได้ 3 แถว คริ +15% และส่งหัวใจฟื้น HP เพื่อนรอบตัวทุก 4 วิ', hp: 900, atk: 26, attackSpeed: 1.1, range: 9, cost: 325, critBonus: 0.15,
+    attack: { pattern: 'burst', shots: 6, burstGap: 0.07, aim3: true, projectileTint: 'pink', projectileScale: 0.8, projectileSpeed: 11 },
+    support: { type: 'heal', radius: 1, amount: 110, interval: 4 }, skill: { name: 'Heart Storm', desc: 'ATK +5%/เลเวล' }, passive: 'Heart Heal' });
+  zr('ZR_KUROMI', 'ZR_HERO_KUROMI', { name: 'Kuromi Soul Vacuum', nameTH: 'คุโรมิ เครื่องดูดวิญญาณ', kind: 'ดูดต่อเนื่องทั้งแถว · ช้า 45% · ผลักถอย', glow: '#B07CFF',
+    description: 'เครื่องดูดฝุ่นสีม่วงดูดพลังซอมบี้ทุกตัวในแถว ระยะ 7 ช่อง ต่อเนื่อง ทำให้ช้าลง 45% และดึงถอยหลังทีละนิด', hp: 1000, atk: 20, attackSpeed: 0.35, range: 7, cost: 350,
+    attack: { pattern: 'beam', damageType: 'magic', status: { type: 'slow', strength: 0.45, duration: 1.2 }, push: 0.07 },
+    skill: { name: 'Mischief Suction', desc: 'ATK +5%/เลเวล' }, passive: 'Continuous + Slow', branches: br(RG, HP, AT) });
+  zr('ZR_MELODY', 'ZR_HERO_MELODY', { name: 'My Melody Frost Whisk', nameTH: 'มายเมโลดี้ ตะกร้อแช่แข็ง', kind: 'โยนครีม 2 ลูก · แช่แข็ง 3×3', glow: '#FF9ECF',
+    description: 'ตีวิปครีมเย็นเจี๊ยบโยนโค้ง 2 ลูกติด แตกกระจายแช่แข็งทั้งกลุ่ม 3×3 ช่อง 2.5 วิ เล็งได้ 3 แถว', hp: 820, atk: 48, attackSpeed: 3.0, range: 8, cost: 325,
+    attack: { pattern: 'lob', shots: 2, burstGap: 0.35, aim3: true, freezeArea: { duration: 2.5 }, projectileTint: 'pink', projectileScale: 1.2, projectileSpeed: 5, damageType: 'ice' },
+    skill: { name: 'Sweet Freeze', desc: 'ATK +5%/เลเวล' }, passive: 'Group Freeze', branches: br(AS, RG, AT) });
+  zr('ZR_PURIN', 'ZR_HERO_PURIN', { name: 'Pompompurin Golden Pan', nameTH: 'ปอมปอมปุริน กระทะยักษ์', role: 'Defender', kind: 'แทงก์ · สะท้อน 35% · โล่ทีม', glow: '#FFD54A',
+    description: 'ถือกระทะยักษ์ตั้งรับ HP สูงมาก สะท้อนดาเมจประชิด 35% ฟาดกวาด 3 ช่องหน้า และกางโล่ให้เพื่อนรอบตัวทุก 10 วิ', hp: 4200, atk: 45, def: 14, attackSpeed: 1.4, range: 1.4, cost: 300, reflect: 0.35,
+    attack: { pattern: 'melee', sweep3: true, knock: 0.35, damageType: 'heavy' },
+    support: { type: 'shield', radius: 1, amount: 320, interval: 10 }, skill: { name: 'Pan Guard', desc: 'HP +5%/เลเวล' }, passive: 'Reflect + Team Shield', branches: br(HP, AT, AS) });
+  zr('ZR_CINNA', 'ZR_HERO_CINNA', { name: 'Cinnamoroll Cloud Shower', nameTH: 'ชินนามอนโรล บัวรดน้ำเมฆ', role: 'Support', kind: 'ฮีลทีม · พ่นเมฆทำให้หยุด', glow: '#8FD8FF',
+    description: 'รดน้ำเมฆฟื้น HP เพื่อนที่เจ็บที่สุดรอบตัวทุก 3 วิ และพ่นละอองเมฆ 3.5 ช่องหน้า ทำให้ช้า 50% มีโอกาสหยุดนิ่ง 30%', hp: 1100, atk: 24, attackSpeed: 1.8, range: 3.5, cost: 300,
+    attack: { pattern: 'spray', damageType: 'ice', status: { type: 'slow', strength: 0.5, duration: 3 }, stunChance: 0.3, stunDuration: 1.2 },
+    support: { type: 'heal', radius: 1, amount: 160, interval: 3 }, skill: { name: 'Sky Shower', desc: 'ฟื้นฟู +6%/เลเวล' }, passive: 'Team Heal', branches: br(HP, RG, AT) });
+  zr('ZR_KEROPPI', 'ZR_HERO_KEROPPI', { name: 'Keroppi Jet Splash', nameTH: 'เคโระโระปี้ ปืนฉีดน้ำ', kind: 'ยิง 3 ทาง ×2 · ทะลุ 4 · ทั้งสนาม', glow: '#6BE36B',
+    description: 'ปืนฉีดน้ำแรงดันสูงยิง 3 ทาง 2 ชุดติด ทะลุได้ทางละ 4 ตัว ระยะทั้งสนาม ทำให้ช้า 30%', hp: 850, atk: 30, attackSpeed: 1.7, range: 12, cost: 325,
+    attack: { pattern: 'tri', slope: 0.6, shots: 2, burstGap: 0.2, pierce: true, maxHits: 4, status: { type: 'slow', strength: 0.3, duration: 1.5 }, projectileTint: 'ice', projectileScale: 0.8, projectileSpeed: 12, damageType: 'ice' },
+    skill: { name: 'Pond Splash', desc: 'ATK +5%/เลเวล' }, passive: 'Pierce ×4' });
+  zr('ZR_BADTZ', 'ZR_HERO_BADTZ', { name: 'Badtz-Maru Thunder Torch', nameTH: 'แบดแบดมารุ ไฟฉายสายฟ้า', kind: 'สายฟ้ากระโดด 6 ตัว · ช็อต · เจาะเกราะ', glow: '#FFE14D',
+    description: 'ไฟฉายยิงสายฟ้าแรงสูง กระโดดต่ออีก 5 ตัว เจาะเกราะ และช็อตให้หยุด 0.4 วิ', hp: 800, atk: 72, attackSpeed: 1.9, range: 9, cost: 350,
+    attack: { pattern: 'chain', jumps: 5, ignoreDef: true, damageType: 'magic', status: { type: 'stun', strength: 1, duration: 0.4 } },
+    skill: { name: 'Thunder Beam', desc: 'ATK +5%/เลเวล' }, passive: 'Chain ×6', branches: br(AS, RG, AT) });
+  zr('ZR_POCHACCO', 'ZR_HERO_POCHACCO', { name: 'Pochacco Duster Storm', nameTH: 'โปเชโกะ ไม้ปัดฝุ่นพายุ', kind: 'กระจาย 5 ทิศ · ปัดลมผลักทั้งแถว', glow: '#FFFFFF',
+    description: 'สะบัดไม้ปัดฝุ่นยิงฝุ่นกระจาย 5 แฉก 2 ชุด และทุก 6 วิ ปัดพายุฝุ่นผลักซอมบี้ 3 ช่องหน้าถอยหลัง + มึน 1 วิ', hp: 950, atk: 22, attackSpeed: 1.5, range: 7, cost: 300,
+    attack: { pattern: 'fan5', slope: 0.5, shots: 2, burstGap: 0.18, projectileTint: 'cream', projectileScale: 0.7 },
+    support: { type: 'sweep', interval: 6, cells: 3, push: 1.4, stun: 1 }, skill: { name: 'Dust Storm', desc: 'ATK +5%/เลเวล' }, passive: 'Storm Push' });
+  RK.Data.zrHeroes = ['ZR_KITTY', 'ZR_KUROMI', 'ZR_MELODY', 'ZR_PURIN', 'ZR_CINNA', 'ZR_KEROPPI', 'ZR_BADTZ', 'ZR_POCHACCO'];
 })();
