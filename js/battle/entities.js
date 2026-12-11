@@ -39,6 +39,7 @@
       if (tt === 'Poison Ground') { this._psn = (this._psn || 0) + dt; if (this._psn >= 1) { this._psn -= 1; C().applyDamage(b, this, Math.max(4, this.maxHp * 0.015), { type: 'poison', ignoreDef: true, terrain: true }); } }
       if (d.regen) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * d.regen * dt);
       if (this.dying) return;
+      if (d.cb && RK.CB && RK.CB.uTick(this, b, dt)) return;
       if (this.isFactory) return this.updateFactory(b, dt);
       if (d.support) this.updateSupport(b, dt);
       let rate = C().attackRateMult(this) * (1 + this.buffAS + (this.rally > 0 ? 0.4 : 0)) * (tt === 'Ice' ? 0.9 : 1);
@@ -69,6 +70,7 @@
     // who to attack: own lane first; 'aim3' / 'sweep3' heroes also watch the two neighbouring lanes in front of them
     pickTarget(b) {
       const a = this.data.attack;
+      if (RK.CB && RK.CB.pick[a.pattern]) return RK.CB.pick[a.pattern](this, b);
       if (MULTI[a.pattern]) return this.findAreaTarget(b, MULTI[a.pattern]);
       const t = this.findTarget(b);
       if (t || !(a.aim3 || a.sweep3)) return t;
@@ -114,7 +116,7 @@
         type: a.damageType, pattern: 'single', status: a.status, ignoreDef: a.ignoreDef, img: (RK.Data.projectiles[a.projectile] || {}).asset || 'DONUT_NORMAL', scale: a.projectileScale || 1, tint: a.projectileTint,
         range: this.data.range + 0.6, startX: this.x, crit: this.crit, antiAir: this.data.antiAir, hitsAir: true, source: this }, extra || {}));
     }
-    inFront(z, extra) { const dx = (z.x - this.x) * this.facing; return dx > -0.25 && dx <= this.data.range + 0.35 + (extra || 0); }
+    inFront(z, extra) { const dx = (z.x - this.x) * this.facing; return dx > -0.25 && dx <= this.data.range * (this.b && this.b.cbNight > 0 ? 0.6 : 1) + 0.35 + (extra || 0); }
     // Targeting (doc 8.2): same row, in the facing direction, within range, closest to the base first (or closest when facing back)
     findTarget(b, row) {
       let best = null, air = this.canHitAir();
@@ -133,6 +135,7 @@
     attack(b, target) {
       const d = this.data, a = d.attack; this.anim.attack = 0.22; this.showHpT = 1.5;
       RK.Audio.play('attack');
+      if (RK.CB && RK.CB.atk[a.pattern]) return RK.CB.atk[a.pattern](this, b, target);   // cat beach heroes (js/scenes/catbeach.js)
       const atk = d.atk;
       switch (a.pattern) {
         case 'melee': {
@@ -254,12 +257,14 @@
       this.boss = def.boss ? { phase: 0, skillT: def.boss.skillInterval * 0.6, speedMul: 1 } : null;
       this.isBoss = !!def.isBoss; this.isMini = !!def.miniBoss; this.speedBuff = 0;
       this.dir = -1; this.b_max = b.boardMax + 0.4;   // walks toward smaller x
+      if (def.span) { this.spanK = (def.span - 1) >> 1; this.row = Math.max(this.spanK, Math.min(b.grid.rows - 1 - this.spanK, this.row)); }   // giant boss covering 3–5 rows
     }
     get targetable() { return !this.burrowed && !this.hidden && !this.dying && this.x <= this.b_max; }
     update(b, dt) {
       const d = this.data; this.b_max = b.boardMax + 0.4;
       this.hitFlash = Math.max(0, this.hitFlash - dt); this.anim.attack = Math.max(0, this.anim.attack - dt); this.anim.spawn = Math.max(0, this.anim.spawn - dt);
       this.showHpT = Math.max(0, this.showHpT - dt); this.speedBuff = Math.max(0, this.speedBuff - dt);
+      if (RK.CB && RK.CB.zTick(this, b, dt)) return;   // cat beach statuses / behaviours
       // behaviours
       if (d.blink) { this.blinkT -= dt; if (this.blinkT <= 0) { this.hidden = !this.hidden; this.blinkT = this.hidden ? 1.5 : RK.RNG.range(3.5, 5.5); } }
       if (this.burrowed && this.x <= d.burrow.surfaceAt) { this.burrowed = false; b.fx('dirt', this); }
@@ -290,7 +295,8 @@
           if (this.isRanged) this.throwAt(b, target, atBase);
           else if (atBase) b.damageBase(this.atk, this);
           else {
-            const hits = d.hitsAllInCell ? b.unitsInRow(this.row).filter(u => u.col === target.col) : [target];
+            const hits = this.spanK || d.cleave ? b.units.filter(u => !u.dying && Math.abs(u.row - this.row) <= (this.spanK || 1) && u.col === target.col) : d.hitsAllInCell ? b.unitsInRow(this.row).filter(u => u.col === target.col) : [target];
+            if (d.cb && RK.CB.zHit(this, b, target, hits)) return;
             hits.forEach(u => {
               const dealt = RK.Combat.applyDamage(b, u, this.atk, { type: 'normal', source: this, status: d.hitStatus, melee: true });
               if (d.lifesteal && dealt) this.hp = Math.min(this.maxHp, this.hp + dealt * d.lifesteal);
@@ -312,9 +318,10 @@
       if (B.skillT <= 0) { B.skillT = this.data.boss.skillInterval; const sk = ph[B.phase].skills; b.bossSkill(this, sk[Math.floor(RK.RNG.next() * sk.length)]); }
     }
     throwAt(b, target, atBase) {
+      if (this.cbBlind > 0) { b.addDmgText(b.ux(this), b.uy(this) - 60, 'มองไม่เห็น!', '#FFE14D', 22); return; }
       const p = this.data.projectile;
       b.spawnProjectile({ side: 'zombie', row: this.row, x: this.x - 0.35, speed: -p.speed, damage: this.atk, type: p.damageType, status: p.status, ignoreDef: p.damageType === 'magic',
-        img: p.asset, tint: p.tint, scale: 1, targetUid: target ? target.uid : null, toBase: atBase, startX: this.x - 0.35, endX: target ? target.col + 0.5 : b.map.baseCol, source: this, arc: true });
+        img: p.asset, tint: p.tint, scale: 1, targetUid: target ? target.uid : null, toBase: atBase, startX: this.x - 0.35, endX: target ? target.col + 0.5 : b.map.baseCol, source: this, arc: true, over: !!this.data.backline });
       RK.Audio.play('projectile');
     }
   }

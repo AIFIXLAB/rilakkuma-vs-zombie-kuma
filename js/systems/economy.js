@@ -96,6 +96,7 @@
       if (rw.materials) Object.assign(g, rw.materials);
       if (o.first && rw.unlock) g.unlock = rw.unlock;
       if (st.mode === 'event' && o.eventActive && rw.eventDonut) g.eventDonut = rw.eventDonut;
+      if (rw.cbPaw) g.cbPaw = o.first ? rw.cbPaw : Math.round(rw.cbPaw * 0.6);
       return g;
     },
     preview(st) {

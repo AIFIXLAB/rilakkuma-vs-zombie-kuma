@@ -4,6 +4,7 @@
   const Loading = {
     p: 0,
     render(ctx) {
+      if (RK.Assets.images.BG_CB_LOADING && RK.CB) { RK.CB.drawLoading(ctx, this.p); return; }   // Cat Beach loading art (v1.6)
       const bg = RK.Assets.images.BG_ZR_LOADING;
       if (bg) {   // Zombie Rush loading art (v1.4) — live progress drawn inside the painted "Now Loading..." bar
         ctx.drawImage(bg, 0, 0, E.W, E.H);
@@ -26,7 +27,7 @@
     RK.Assets.defineNight(['MAP_TOWN1', 'MAP_TOWN2', 'MAP_TOWN3', 'MAP_TOWN4', 'MAP_TOWN5', 'MAP_TOWN6', 'MAP_TOWN7', 'MAP_TOWN8', 'BG_SELECT_TOWN']);   // chapter 2 night boards
     const boot = Array.from(new Set(RK.Assets.allSprites().concat(RK.Assets.BOOT_SCREENS)));
     const minShow = performance.now() + 1200;   // let the loading art be seen even on a fast connection
-    RK.Assets.load(['BG_ZR_LOADING']).catch(() => {}).then(() => RK.Assets.load(boot, p => Loading.p = p)).then(() => new Promise(r => setTimeout(r, Math.max(0, minShow - performance.now())))).then(() => {
+    RK.Assets.load(['BG_CB_LOADING']).catch(() => {}).then(() => RK.Assets.load(boot, p => Loading.p = p)).then(() => new Promise(r => setTimeout(r, Math.max(0, minShow - performance.now())))).then(() => {
       RK.Assets.makeVariants();
       if (RK.Assets.failed.length) RK.UI.toast('โหลดภาพไม่สำเร็จ ' + RK.Assets.failed.length + ' ไฟล์', 4);
       if (RK.Assets.staleSheets.length) RK.UI.toast('ไฟล์ภาพไม่ตรงเวอร์ชัน: ' + RK.Assets.staleSheets.join(', ') + ' — อัปโหลดโฟลเดอร์ Assets/atlas ใหม่ทั้งหมด', 8);

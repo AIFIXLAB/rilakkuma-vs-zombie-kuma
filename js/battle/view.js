@@ -113,6 +113,7 @@
       }
     },
     openPopup(b, u) {
+      if (u.isDecoy) return;
       const x = b.ux(u), y = b.uy(u) - b.grid.cellH(u.row) * 0.75;
       const btns = [];
       if (!u.isFactory) btns.push({ label: u.facing > 0 ? '⟲ หันหลัง' : '⟳ หันหน้า', color: 'blue', fn: () => b.rotate(u) });
@@ -179,9 +180,11 @@
       if (b.mode === 'vs') { for (let r = 0; r < g.rows; r++) View.poly(ctx, g.cellPoly(r, g.cols - 3), null, 'rgba(255,80,80,0.6)'); }
       for (const u of b.units) if (u.data.aura && !u.dying) for (let k = 1; k <= u.data.aura.cellsAhead; k++) { const c = u.col + k * u.facing; if (c >= 0 && c < g.cols) View.poly(ctx, g.cellPoly(u.row, c), 'rgba(120,200,255,0.2)'); }
       for (const t of b.traps) View.drawTrap(b, ctx, t);
-      const ents = b.units.concat(b.zombies).sort((p, q) => p.row - q.row || (p.side === 'zombie') - (q.side === 'zombie'));
+      if (RK.CB) RK.CB.drawUnder(b, ctx);
+      const ents = b.units.concat(b.zombies).sort((p, q) => p.row + (p.spanK || 0) - q.row - (q.spanK || 0) || (p.side === 'zombie') - (q.side === 'zombie'));
       for (const e of ents) View.drawEntity(b, ctx, e);
       for (const p of b.projectiles) View.drawProjectile(b, ctx, p);
+      if (RK.CB) RK.CB.drawOver(b, ctx);
       ctx.restore();
       // --- screen-space overlays ---
       for (const l of b.lines) { ctx.strokeStyle = `rgba(180,220,255,${1 - l.t / 0.2})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(l.x1, l.y1); for (let i = 1; i < 6; i++) ctx.lineTo(U.lerp(l.x1, l.x2, i / 6) + RK.VRNG.range(-10, 10), U.lerp(l.y1, l.y2, i / 6) + RK.VRNG.range(-10, 10)); ctx.lineTo(l.x2, l.y2); ctx.stroke(); }
@@ -225,7 +228,7 @@
       ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
       if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
     },
-    worldPos(b, e) { return { x: b.grid.colToX(e.row, e.side === 'bear' ? e.col + 0.5 : e.x), y: b.grid.footY(e.row), h: b.grid.cellH(e.row) }; },
+    worldPos(b, e) { if (e.spanK) return { x: b.grid.colToX(e.row + e.spanK, e.x) + 40 + 95 * e.spanK, y: b.grid.footY(e.row + e.spanK), h: b.grid.cellH(e.row) }; if (e.cbDx) return { x: b.grid.colToX(e.row, e.col + 0.5 + e.cbDx), y: b.grid.footY(e.row), h: b.grid.cellH(e.row) }; return { x: b.grid.colToX(e.row, e.side === 'bear' ? e.col + 0.5 : e.x), y: b.grid.footY(e.row), h: b.grid.cellH(e.row) }; },
     drawEntity(b, ctx, e) {
       const p = View.worldPos(b, e), base = b.grid.cellH(2) || p.h;
       let img, h;
@@ -244,6 +247,10 @@
         if (e.anim.jump > 0) dy = -Math.sin((1 - e.anim.jump / 0.7) * Math.PI) * 90;
         if (e.burrowed) { ctx.fillStyle = 'rgba(110,70,30,0.85)'; ctx.beginPath(); ctx.ellipse(0, -8, w * 0.32, 16 + Math.sin(e.anim.phase) * 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); return; }
         if (e.hidden) alpha = 0.25;
+        if (e.cbRev > 0) sx = -sx;
+        if (e.cbGhost) alpha *= 0.55 + Math.sin(b.t * 6) * 0.1;
+        if (e.cbAir > 0) { dy -= Math.sin(Math.min(1, e.cbAir / 1.2) * Math.PI) * 110; rot = (1 - e.cbAir / 1.2) * Math.PI * 2; }
+        if (e.cbDive > 0) { ctx.fillStyle = 'rgba(60,150,230,0.7)'; ctx.beginPath(); ctx.ellipse(0, -10, w * 0.4, 18, 0, 0, Math.PI * 2); ctx.fill(); A.drawFit(ctx, 'CB_WAVE', -40, -70, 80, 60); ctx.restore(); return; }
       }
       ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(0, -4, w * 0.36, h * 0.07, 0, 0, Math.PI * 2); ctx.fill();
       if (e.side === 'bear') {
@@ -275,7 +282,7 @@
       ctx.translate(dx * (e.facing || 1), dy); ctx.rotate(rot); ctx.scale(sx, sy);
       ctx.drawImage(img, -w / 2, -h, w, h);
       if (e.hitFlash > 0 || e.status.poison || e.status.slow || e.status.wet || e.status.stun || e.status.freeze || e.status.burn) {
-        const tint = e.hitFlash > 0 ? 'rgba(255,60,60,0.55)' : e.status.freeze ? 'rgba(150,220,255,0.6)' : e.status.burn ? 'rgba(255,140,40,0.4)' : e.status.poison ? 'rgba(120,255,90,0.35)' : e.status.stun ? 'rgba(255,240,120,0.35)' : 'rgba(110,190,255,0.38)';
+        const tint = e.hitFlash > 0 ? (e.spanK ? 'rgba(255,60,60,0.16)' : 'rgba(255,60,60,0.55)') : e.status.freeze ? 'rgba(150,220,255,0.6)' : e.status.burn ? 'rgba(255,140,40,0.4)' : e.status.poison ? 'rgba(120,255,90,0.35)' : e.status.stun ? 'rgba(255,240,120,0.35)' : 'rgba(110,190,255,0.38)';
         View.drawTint(ctx, img, -w / 2, -h, w, h, tint);
       }
       ctx.restore();
@@ -578,7 +585,7 @@
       if (Rz.vs) title = Rz.winner === 'draw' ? 'เสมอ! DRAW' : Rz.winner === 'bear' ? 'ฝั่งหมีชนะ!' : 'ฝั่งซอมบี้ชนะ!';
       UI.panel(ctx, x, y, pw, ph, { title, ribbon: Rz.win || Rz.endless ? 'UI_RIBBON_YELLOW' : 'UI_RIBBON_RED' });
       const btns = [], st = b.stage;
-      const exitTo = () => { if (st.zr) RK.Engine.setScene(RK.Scenes.zrush, {}); else if (st.mode === 'story') RK.Engine.setScene(RK.Scenes.stageSelect, { town: st.town }); else if (st.mode === 'event') RK.Engine.setScene(RK.Scenes.event, { id: st.event }); else RK.Engine.setScene(RK.Scenes.modes); };
+      const exitTo = () => { if (st.zr) RK.Engine.setScene(RK.Scenes.zrush, {}); else if (st.mode === 'cb') RK.Engine.setScene(RK.Scenes.catbeach, {}); else if (st.mode === 'story') RK.Engine.setScene(RK.Scenes.stageSelect, { town: st.town }); else if (st.mode === 'event') RK.Engine.setScene(RK.Scenes.event, { id: st.event }); else RK.Engine.setScene(RK.Scenes.modes); };
       if (Rz.win && !Rz.vs) {
         Rz.stars.forEach((s, i) => { const sx = x + pw / 2 + (i - 1) * 140 - 55, sz = i === 1 ? 120 : 100, pop = Math.min(1, Math.max(0, Rz.t * 3 - i * 0.5)); ctx.save(); ctx.globalAlpha = k * (s ? 1 : 0.35) * pop; A.drawFit(ctx, s ? 'UI_ICON_STAR' : 'UI_ICON_STAR_BRONZE', sx, y + 50 - (i === 1 ? 14 : 0), sz, sz); ctx.restore(); });
         st.stars.forEach((s, i) => UI.text(ctx, (Rz.stars[i] ? '✓ ' : '✗ ') + s.text, x + pw / 2, y + 190 + i * 32, { size: 22, color: Rz.stars[i] ? '#3E9A2B' : '#B05050', outline: false }));

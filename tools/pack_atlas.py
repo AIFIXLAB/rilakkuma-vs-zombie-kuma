@@ -1,7 +1,7 @@
 """Pack individual sprite PNGs from Assets/ into a few atlas sheets (keeps the repo under GitHub's
 100-files-per-web-upload limit). The game slices them back into separate images at load time.
 Usage: python3 tools/pack_atlas.py <project_dir_with_individual_Assets> <output_project_dir>
-Writes <out>/Assets/atlas/*.png and <out>/data/assets.js"""
+Writes <out>/Assets/atlas/*.webp (lossy q92 + lossless alpha: ~4x smaller than PNG so one GitHub web upload works) and <out>/data/assets.js"""
 import json, os, sys, shutil
 from PIL import Image
 
@@ -41,7 +41,7 @@ def pack(items, name):
         canvas = Image.new('RGBA', (s['w'], s['h']), (0, 0, 0, 0))
         for mid, im, x, y in s['items']:
             canvas.paste(im, (x, y)); out[mid] = [sheet_name, x, y, im.width, im.height]
-        canvas.save(f'{OUT}/Assets/atlas/{sheet_name}.png', optimize=True)
+        canvas.save(f'{OUT}/Assets/atlas/{sheet_name}.webp', quality=92, method=6)
     return out, [f'{name}{i + 1}' for i in range(len(sheets))]
 
 os.makedirs(f'{OUT}/Assets/atlas', exist_ok=True)
@@ -52,7 +52,7 @@ for m in M:
 atlas, sheets = {}, {}
 for g, items in groups.items():
     a, names = pack(items, g); atlas.update(a)
-    for n in names: sheets[n] = f'Assets/atlas/{n}.png'
+    for n in names: sheets[n] = f'Assets/atlas/{n}.webp'
 files = {}
 for m in M:
     if m['file'].endswith('.jpg'):

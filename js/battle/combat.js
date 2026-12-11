@@ -18,6 +18,7 @@
       const crit = o.canCrit && RK.RNG.next() < CFG.critChance + (o.crit || 0);
       let dmg = base * (o.multiplier || 1) * (o.atkMul || 1) * (crit ? CFG.critMultiplier : 1);
       if (target.flying && o.antiAir) dmg *= o.antiAir;
+      if (RK.CB) { const m = RK.CB.dmgMod(battle, target, o); if (m === 0) return 0; dmg *= m; }   // cat beach: mist / airborne / parry / blind
       if (o.source && o.source.side === 'bear' && o.source.facing < 0) o.fromFront = false;   // hitting a shield zombie from behind
       const def = o.ignoreDef ? 0 : (target.def || 0);
       dmg = Math.max(CFG.minimumDamage, dmg - def);
@@ -48,6 +49,7 @@
       if (!s || target.dead || target.dying) return;
       if (s.chance !== undefined && RK.RNG.next() > s.chance) return;
       if (target.statusImmune && target.statusImmune.includes(s.type)) return;
+      if (target.data && target.data.absorb && RK.CB.absorb(target, s)) return;
       if ((target.isBoss || target.isMini) && (s.type === 'stun' || s.type === 'freeze')) s = Object.assign({}, s, { duration: s.duration * 0.3 });   // bosses resist control
       const cur = target.status[s.type];
       if (s.type === 'knockback') return;   // handled directly

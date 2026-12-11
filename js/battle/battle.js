@@ -208,17 +208,18 @@
     },
 
     // ======================= Queries =======================
-    zombiesInRow(r) { return this.zombies.filter(z => z.row === r && !z.dying && !z.dead); },
+    zombiesInRow(r) { return this.zombies.filter(z => (z.row === r || z.spanK && Math.abs(z.row - r) <= z.spanK) && !z.dying && !z.dead); },
     unitsInRow(r) { return this.units.filter(u => u.row === r && !u.dying && !u.dead); },
     blockerFor(z) {
       let best = null;
       for (const u of this.units) {
-        if (u.row !== z.row || u.dying || u.dead) continue;
+        if ((z.spanK ? Math.abs(u.row - z.row) > z.spanK : u.row !== z.row) || u.dying || u.dead) continue;
         if (z.x - 0.32 <= u.col + 1 && z.x >= u.col + 0.2) { if (!best || u.col > best.col) best = u; }
       }
       return best;
     },
     rangedTargetFor(z) {
+      if (z.data.backline) return RK.CB.backline(this, z);
       let best = null;
       for (const u of this.units) {
         if (u.row !== z.row || u.dying || u.dead) continue;
@@ -227,7 +228,7 @@
       }
       return best;
     },
-    knock(z, dist) { if (z.isBoss || z.dying) return; z.x = U.clamp(z.x + dist, this.map.baseCol + 0.1, this.map.spawnCol); },
+    knock(z, dist) { if (z.isBoss || z.dying || z.data.noKnock) return; z.x = U.clamp(z.x + dist, this.map.baseCol + 0.1, this.map.spawnCol); },
     // screen positions (mirrored in VS)
     ux(e) { const x = this.grid.colToX(e.row, e.side === 'bear' ? e.col + 0.5 : e.x); return this.mirror ? RK.Engine.W - x : x; },
     uy(e) { return this.grid.footY(e.row) - this.grid.cellH(e.row) * 0.6 - (e.flying ? 40 : 0); },
@@ -248,7 +249,7 @@
     },
 
     // ======================= Player actions =======================
-    countUnits() { return this.units.filter(u => !u.dying && !u.isFactory).length; },
+    countUnits() { return this.units.filter(u => !u.dying && !u.isFactory && !u.isDecoy).length; },
     canPlace(card, r, c, p) {
       const cell = this.grid.cells[r] && this.grid.cells[r][c];
       if (!cell) return { ok: false, why: 'นอกสนาม' };
@@ -394,6 +395,7 @@
     },
     kill(e, src) {
       if (e.dying || e.dead) return;                  // prevents double death (doc 11.5)
+      if (RK.CB && RK.CB.onKill(this, e, src)) return;   // cat beach: revive / death effects
       e.dying = 0.55; e.hp = 0;
       if (e.side === 'zombie') {
         this.stats.killed++; this.stats.gold += ((e.data.reward && e.data.reward.gold) || 0) * (this.stage.goldMult || 1);
@@ -428,6 +430,7 @@
         case 'fireRain': for (let i = 0; i < 5; i++) { const r = Math.floor(RK.RNG.next() * rows), c = Math.floor(RK.RNG.next() * this.cols); this.fx('explode', { row: r, x: c + 0.5, side: 'zombie' }); this.units.filter(u => u.row === r && u.col === c).forEach(u => RK.Combat.applyDamage(this, u, z.atk * 0.6, { type: 'heavy', status: B.rainType === 'poison' ? { type: 'poison', strength: 6, duration: 4 } : { type: 'burn', strength: 6, duration: 3 } })); } break;
         case 'shield': z.shieldHp = Math.max(z.shieldHp, z.maxHp * 0.15); z.maxShield = Math.max(z.maxShield, z.shieldHp); z.shieldReduction = 0; this.fx('shield', z); break;
         case 'heal': z.hp = Math.min(z.maxHp, z.hp + z.maxHp * 0.08); this.fx('heal', z); break;
+        default: if (RK.CB) RK.CB.bossSkill(this, z, sk);
       }
     },
 
@@ -460,7 +463,7 @@
       this.players.forEach(p => { for (const k in p.cd) p.cd[k] = Math.max(0, p.cd[k] - dt); });
       // skill mastery: seconds each of MY characters spends alive on the field (local bookkeeping, not game state)
       const fs = this.fieldSec || (this.fieldSec = {});
-      for (const u of this.units) if (!u.dying && (!this.net || u.pid === this.localPid)) { const id = u.data.id; fs[id] = (fs[id] || 0) + dt; }
+      for (const u of this.units) if (!u.dying && !u.isDecoy && (!this.net || u.pid === this.localPid)) { const id = u.data.id; fs[id] = (fs[id] || 0) + dt; }
       this.skill.gauge = Math.min(3, this.skill.gauge + dt * 0.006);
       if (this.mode === 'vs') { this.updateVS(dt); RK.AI && RK.AI.tick(this, dt); }
       this.updateWaves(dt);
@@ -470,6 +473,7 @@
       for (const u of this.units) if (!u.dying) { RK.Combat.tickStatus(this, u, dt); if (!u.dying) u.update(this, dt); if (u.shieldHp <= 0) u.maxShield = 0; }
       for (const z of this.zombies) if (!z.dying) { RK.Combat.tickStatus(this, z, dt); if (!z.dying) z.update(this, dt); }
       for (const t of this.traps) t.update(this, dt);
+      if (RK.CB) RK.CB.tick(this, dt);
       this.traps = this.traps.filter(t => { if (!t.alive) { const c = this.grid.cells[t.row][t.col]; if (c.trapId === t.uid) c.trapId = null; } return t.alive || (t.fade = (t.fade || 0.5) - dt) > 0; });
       this.updateProjectiles(dt);
       this.updateDonuts(dt);
@@ -499,11 +503,20 @@
         if (!p.alive) continue;
         p.age += dt; p.x += p.speed * dt;
         if (p.age > p.lifetime) { p.alive = false; continue; }
+        if (p.boomerang) {   // rolling pin: flies out, turns around at max range and hits everything again on the way back
+          if (!p.back && Math.abs(p.x - p.startX) >= p.range - 0.6) { p.back = true; p.speed = -p.speed; p.hit = new Set(); }
+          if (p.back && (p.x - p.startX) * Math.sign(p.speed) >= 0.2) { p.alive = false; continue; }
+        }
+        if (p.zig) {   // racket ball: bounces between the top and bottom lanes
+          const R = this.grid.rows - 1; p.rowf += p.zig * dt; p.vrow = p.zig;
+          if (p.rowf < 0) { p.rowf = -p.rowf; p.zig = -p.zig; } if (p.rowf > R) { p.rowf = 2 * R - p.rowf; p.zig = -p.zig; }
+          p.row = Math.round(p.rowf); if (Math.abs(p.rowf - p.row) > 0.3) continue;
+        } else
         if (p.vrow) {   // diagonal leg: steer into the target lane, then fly straight
           p.rowf += p.vrow * dt; if ((p.rowf - p.toRow) * Math.sign(p.vrow) >= 0) { p.rowf = p.toRow; p.vrow = 0; }
           p.row = Math.round(p.rowf); if (Math.abs(p.rowf - p.row) > 0.3) continue; }
         if (p.side === 'bear') {
-          if (Math.abs(p.x - p.startX) > p.range || p.x > this.cols + 1 || p.x < -1) {
+          if ((!p.boomerang && Math.abs(p.x - p.startX) > p.range) || p.x > this.cols + 1 || p.x < -1) {
             if (this.mode === 'vs' && p.x > this.cols + 0.3 && p.speed > 0) this.damageZombieBase(p.damage * 0.5);
             p.alive = false; continue;
           }
@@ -522,6 +535,7 @@
         } else {
           if (p.toBase && p.x <= this.map.baseCol + 0.2) { this.damageBase(p.damage, p.source); this.fx('hit', null, this.mirror ? RK.Engine.W - 230 : 230, 430); p.alive = false; continue; }
           for (const u of this.unitsInRow(p.row)) {
+            if (p.over && u.uid !== p.targetUid) continue;   // lobbed over the front line (cat chef)
             if (p.x <= u.col + 0.75 && p.x >= u.col + 0.05) {
               RK.Combat.applyDamage(this, u, p.damage, { type: p.type, status: p.status, projectile: true, source: p.source, ignoreDef: p.ignoreDef });
               this.fx('hit', u); p.alive = false; break;
@@ -634,6 +648,7 @@
         if (st.number === D.stagesPerTown && D.story[st.town - 1] && !sd.seenStory['c' + st.town + 'o']) story = { chapter: st.town, part: 'outro' };
       }
       if (st.mode === 'event') { const ev = D.events.find(e => e.id === st.event); const i = ev.stages.indexOf(st.id); nextId = ev.stages[i + 1] || null; }
+      if (st.mode === 'cb') { nextId = st.number < 30 ? 'CB-' + (st.number + 1) : null; RK.CB.onWin(st, firstClear); }
       if (st.mode === 'challenge') { const i = D.challenges.indexOf(st.id); nextId = D.challenges[i + 1] || null; }
       const ok = RK.Save.save('stage-clear');
       this.result = { win: true, stars, got, t: 0, saved: ok, nextId, ready: this.masteryReady, time: this.t, surviving: this.units.filter(u => !u.dying).length, firstClear, story };

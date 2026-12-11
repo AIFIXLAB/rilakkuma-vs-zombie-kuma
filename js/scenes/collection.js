@@ -7,7 +7,7 @@
   const RORDER = { Legend: 0, Epic: 1, Rare: 2, Common: 3 };
   const charList = role => Object.keys(D.characters).filter(id => role === 'All' || D.characters[id].role === role)
     .sort((a, b) => (RK.Save.isOwned(b) - RK.Save.isOwned(a)) || RORDER[D.characters[a].rarity] - RORDER[D.characters[b].rarity] || D.characters[a].cost - D.characters[b].cost);
-  const unlockHow = id => { if (D.characters[id] && D.characters[id].eventOnly === 'NIGHT') { const t = D.towns.find(t => t.moon === id); return t ? `บทที่ 2: ชนะบอส Town ${t.id} (${t.nameTH})` : 'บทที่ 2'; } if (D.characters[id] && D.characters[id].eventOnly) return 'อีเว้นท์ Zombie Rush: ตู้กาชา / แลกด้วยตั๋ว'; for (const k in D.stages) { const r = D.stages[k].reward; if (r && r.unlock && r.unlock.includes(id)) return `ผ่านด่าน ${k}`; } return 'สุ่มกาชา / ร้านตัวละคร / สะสมเศษ'; };
+  const unlockHow = id => { if (D.characters[id] && D.characters[id].eventOnly === 'NIGHT') { const t = D.towns.find(t => t.moon === id); return t ? `บทที่ 2: ชนะบอส Town ${t.id} (${t.nameTH})` : 'บทที่ 2'; } if (D.characters[id] && D.characters[id].eventOnly === 'CB') return 'อีเว้นท์แมวซอมบี้บุกชายหาด: ชนะบอส / แลกด้วยเหรียญอุ้งเท้า'; if (D.characters[id] && D.characters[id].eventOnly) return 'อีเว้นท์ Zombie Rush: ตู้กาชา / แลกด้วยตั๋ว'; for (const k in D.stages) { const r = D.stages[k].reward; if (r && r.unlock && r.unlock.includes(id)) return `ผ่านด่าน ${k}`; } return 'สุ่มกาชา / ร้านตัวละคร / สะสมเศษ'; };
   Scenes.unlockHow = unlockHow;
 
   Scenes.collection = Scenes.make({

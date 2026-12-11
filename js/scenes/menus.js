@@ -46,7 +46,7 @@
         [R(1224, 403, 213, 170), go(Scenes.collection, { upgrade: true })],
         [R(1447, 403, 210, 170), go(Scenes.collection)],
         [R(649, 600, 442, 187), go(Scenes.event, { id: RK.EventsSys.active().id })],
-        [R(170, 250, 450, 168), go(Scenes.zrush, {})],   // ★ Zombie Rush event sign (v1.4.1) — its own board beside the house
+        [R(170, 250, 450, 168), () => { RK.Audio.play('buttonClick'); if (Scenes.lobbySign() === 0) Scenes.openCatBeach(); else Scenes.openZRush(); }],   // ★ event signs (rotate: Cat Beach / Zombie Rush) beside the house
         [R(1104, 616, 133, 157), go(Scenes.shop)],
         [R(1251, 616, 129, 157), go(Scenes.gacha)],
         [R(1391, 616, 129, 157), go(Scenes.eventsList)],
@@ -92,17 +92,21 @@
       UI.text(ctx, 'เหลือ ' + Math.ceil((RK.EventsSys.endsAt() - Date.now()) / 86400000) + ' วัน · แตะเพื่อเล่น', 799, 738, { size: 16, outline: false, color: '#fff' });
       ctx.fillStyle = '#FFF4DE'; UI.roundRect(ctx, 936, 640, 140, 135, 20); ctx.fill();
       A.fitImg(ctx, A.get(ev.banner), 940, 640, 132, 130, true);
-      // ★ Zombie Rush: separate event sign beside the house (does not cover any painted button)
-      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300), bob = Math.sin(performance.now() / 600) * 3, zx = 170, zy = 250 + bob;
+      // ★ event signs beside the house (do not cover any painted button): Cat Beach (v1.6) ⇄ Zombie Rush, swap every 4 s
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300), bob = Math.sin(performance.now() / 600) * 3, zx = 170, zy = 250 + bob, which = Scenes.lobbySign();
+      const SIGN = [{ art: 'CB_BANNER', dark: '#14507A', pill: '#3FA9F5', line: 'แตะเพื่อเล่น · 30 ด่าน + บอสยักษ์', oc: '#0B3A5C' }, { art: 'ZR_BANNER', dark: '#3A1550', pill: '#FF6FB5', line: 'แตะเพื่อเล่น ♾ เดี่ยว / ออนไลน์', oc: '#7A1F55' }][which];
+      const fade = Math.min(1, ((performance.now() / 1000) % 4) / 0.35);
       ctx.fillStyle = 'rgba(40,10,60,0.35)'; UI.roundRect(ctx, zx + 6, zy + 8, 450, 168, 20); ctx.fill();
-      ctx.fillStyle = '#3A1550'; UI.roundRect(ctx, zx, zy, 450, 168, 20); ctx.fill();
-      ctx.save(); UI.roundRect(ctx, zx + 6, zy + 6, 438, 146, 16); ctx.clip(); A.drawFit(ctx, 'ZR_BANNER', zx + 6, zy + 6, 438, 146); ctx.restore();
-      ctx.fillStyle = `rgba(255,111,181,${0.8 + 0.2 * pulse})`; UI.roundRect(ctx, zx + 60, zy + 140, 330, 34, 17); ctx.fill();
-      UI.text(ctx, 'แตะเพื่อเล่น ♾ เดี่ยว / ออนไลน์', zx + 225, zy + 157, { size: 19, color: '#fff', outlineColor: '#7A1F55' });
+      ctx.fillStyle = SIGN.dark; UI.roundRect(ctx, zx, zy, 450, 168, 20); ctx.fill();
+      ctx.save(); ctx.globalAlpha = fade; UI.roundRect(ctx, zx + 6, zy + 6, 438, 146, 16); ctx.clip(); A.drawFit(ctx, SIGN.art, zx + 6, zy + 6, 438, 146); ctx.restore();
+      ctx.fillStyle = SIGN.pill; ctx.globalAlpha = 0.8 + 0.2 * pulse; UI.roundRect(ctx, zx + 60, zy + 140, 330, 34, 17); ctx.fill(); ctx.globalAlpha = 1;
+      UI.text(ctx, SIGN.line, zx + 225, zy + 157, { size: 19, color: '#fff', outlineColor: SIGN.oc });
       ctx.strokeStyle = `rgba(255,225,77,${0.5 + 0.5 * pulse})`; ctx.lineWidth = 4; UI.roundRect(ctx, zx, zy, 450, 168, 20); ctx.stroke();
       UI.box(ctx, zx + 370, zy - 14, 92, 36, '#FF3B6B', '#fff', 18); UI.text(ctx, 'NEW!', zx + 416, zy + 4, { size: 20, color: '#fff' });
+      for (let k = 0; k < 2; k++) { ctx.fillStyle = k === which ? '#FFE14D' : 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.arc(zx + 18 + k * 20, zy + 157, 7, 0, Math.PI * 2); ctx.fill(); }
     }
   });
+  Scenes.lobbySign = () => Math.floor(performance.now() / 4000) % 2;   // 0 = Cat Beach, 1 = Zombie Rush
   Scenes.openStory = function () {
     if (!RK.Save.data.seenStory.c1i) { RK.Save.data.seenStory.c1i = true; RK.Save.save('story'); E.setScene(Scenes.intro); return; }
     E.setScene(Scenes.townSelect);
@@ -324,7 +328,7 @@
     init(a) { this.boost = []; },
     draw(ctx) {
       const st = D.stages[this.args.stageId];
-      Scenes.frame(ctx, { title: st.zr ? 'Zombie Rush!' : st.mode === 'endless' ? 'โหมดไม่รู้จบ' : st.name, bg: D.maps[st.map].asset, back: this.args.back || (() => E.setScene(st.zr ? Scenes.zrush : st.mode === 'farm' ? Scenes.farm : st.mode === 'event' ? Scenes.event : st.mode === 'endless' ? Scenes.lobby : Scenes.modes, { id: st.event })) });
+      Scenes.frame(ctx, { title: st.zr ? 'Zombie Rush!' : st.mode === 'endless' ? 'โหมดไม่รู้จบ' : st.name, bg: D.maps[st.map].asset, back: this.args.back || (() => E.setScene(st.mode === 'cb' ? Scenes.catbeach : st.zr ? Scenes.zrush : st.mode === 'farm' ? Scenes.farm : st.mode === 'event' ? Scenes.event : st.mode === 'endless' ? Scenes.lobby : Scenes.modes, { id: st.event })) });
       Scenes.stageInfo(ctx, st, 40, 120, 800, 380);
       if (st.desc) UI.text(ctx, st.desc, 440, 525, { size: 22, color: '#FFFFFF', maxW: 780 });
       if (st.zr) UI.text(ctx, `สถิติสูงสุด: ผ่าน ${(RK.Save.data.zrSolo || { best: 0 }).best} เวฟ`, 440, 420, { size: 26, color: '#6B3F1C', outline: false });
