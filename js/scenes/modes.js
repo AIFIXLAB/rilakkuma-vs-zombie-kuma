@@ -7,7 +7,7 @@
     init(a) { this.tab = a.tab || 0; },
     draw(ctx) {
       Scenes.frame(ctx, { title: 'โหมดการเล่น' });
-      UI.tabs(ctx, ['VS Mode', 'CO-OP', 'ด่านท้าทาย', 'โหมดไม่รู้จบ', 'ออนไลน์', 'ล่ารางวัล 💰'], this.tab, 160, 112, 1420, 62, i => { if (i === 5) return E.setScene(Scenes.farm, {}); this.tab = i; this.page = 0; });
+      UI.tabs(ctx, ['VS Mode', 'CO-OP', 'ด่านท้าทาย', 'ไม่รู้จบ', 'ออนไลน์', 'ล่ารางวัล 💰', 'มินิเกม 🔨'], this.tab, 120, 112, 1500, 62, i => { if (i === 5) return E.setScene(Scenes.farm, {}); this.tab = i; this.page = 0; });
       const sd = RK.Save.data;
       if (this.tab === 0) {
         UI.panel(ctx, 40, 200, 1600, 700, {});
@@ -49,6 +49,14 @@
         UI.text(ctx, `สถิติสูงสุด: WAVE ${sd.endless.best}`, 835, 640, { size: 36, color: '#FF7FB0', outlineColor: '#6B3F1C' });
         UI.btn(ctx, { x: 635, y: 700, w: 400, h: 110, label: 'เริ่มเกม' }, () => Scenes.prebattle('ENDLESS', { back: () => E.setScene(Scenes.modes, { tab: 3 }) }));
         UI.btn(ctx, { x: 1080, y: 720, w: 300, h: 80, label: 'อันดับ', color: 'yellow', forcePill: true }, () => E.setScene(Scenes.ranking));
+      } else if (this.tab === 6) {   // mini games
+        const W = RK.Whack.state();
+        UI.panel(ctx, 240, 220, 1190, 640, {});
+        UI.text(ctx, '🔨 ตีซอมบี้โผล่หลุม', 835, 280, { size: 44, color: '#FF7FB0', outlineColor: '#6B3F1C' });
+        ['ZOM_NORMAL', 'ZR_PIG', 'ATK_DONUT_KUMA', 'ZOM_BUCKET', 'ZR_CHICK'].forEach((id, i) => A.fitImg(ctx, A.get((D.enemies[id] || D.characters[id]).asset), 330 + i * 210, 320, 180, 190, true));
+        UI.para(ctx, 'ซอมบี้โผล่จากหลุม 9 หลุม แตะให้ทันใน 60 วินาที · ตีติดกันคะแนนคูณสูงสุด ×4 · ซอมบี้ทองเพิ่มเวลา · ห้ามตีเพื่อนหมี! · ได้ทอง คุกกี้ น้ำผึ้ง เพชร ตามคะแนน', 300, 540, 1070, { size: 24 });
+        UI.text(ctx, `สถิติสูงสุด ${W.best} คะแนน · รอบมีรางวัลวันนี้เหลือ ${Math.max(0, 5 - W.plays)}/5`, 835, 680, { size: 26, color: '#6B3F1C', outline: false });
+        UI.btn(ctx, { x: 635, y: 720, w: 400, h: 110, label: '▶ เล่นเลย', color: 'green', forcePill: true, size: 36 }, () => E.setScene(Scenes.whack, {}));
       } else {
         UI.panel(ctx, 240, 220, 1190, 640, {});
         UI.text(ctx, 'ออนไลน์: เล่นกับเพื่อนคนละเครื่อง', 835, 290, { size: 40, color: '#FF7FB0', outlineColor: '#6B3F1C' });
@@ -154,6 +162,134 @@
     }
   });
 
+
+
+  // ===== 🔨 Mini game: ตีซอมบี้โผล่หลุม (v1.5) — 60 s, 3×3 holes, don't hit the bears =====
+  // Uses only the game's own sprites. Rewards for the first 5 plays of each day; after that it is free practice.
+  const WK = { DUR: 60, PLAYS: 5, HOLE: [[520, 380], [836, 380], [1152, 380], [520, 585], [836, 585], [1152, 585], [520, 790], [836, 790], [1152, 790]],
+    ZOMS: ['ZOM_NORMAL', 'ZOM_CONE', 'ZOM_NURSE', 'ZOM_CHEF_MELEE', 'ZR_BEAR', 'ZR_CHICK', 'ZR_PIG', 'ZR_PANDA', 'ZR_DUCK', 'ZR_SQUIRREL', 'ZR_DEER'],
+    BEARS: ['ATK_DONUT_KUMA', 'ATK_DONUT_KORI', 'ATK_LADLE_TORI', 'DEF_POT_SHIELD', 'ANI_BUNNY'] };
+  RK.Whack = {
+    state() { const sd = RK.Save.data, m = sd.minigame || (sd.minigame = {}), w = m.whack || (m.whack = { best: 0, day: '', plays: 0, total: 0 }); if (w.day !== RK.Time.dayKey()) { w.day = RK.Time.dayKey(); w.plays = 0; } return w; },
+    reward(score) { const g = { gold: score * 8, exp: Math.floor(score / 4) }; if (score >= 10) g.cookie = Math.floor(score / 10); if (score >= 60) g.honey = 1 + Math.floor((score - 60) / 40); if (score >= 100) g.gems = 10 + Math.floor((score - 100) / 25) * 5; return g; }
+  };
+  Scenes.whack = Scenes.make({
+    init() { this.mode = 'ready'; this.reset(); },
+    reset() { this.left = WK.DUR; this.time = 0; this.score = 0; this.combo = 0; this.bestCombo = 0; this.hits = 0; this.bad = 0; this.esc = 0; this.spawnT = 0.8; this.fx = []; this.shake = 0;
+      this.holes = WK.HOLE.map(([x, y]) => ({ x, y, who: null })); this.got = null; },
+    start() { this.reset(); this.mode = 'play'; RK.Audio.play('buttonClick'); },
+    mult() { return Math.min(4, 1 + Math.floor(this.combo / 5)); },
+    spawn() {
+      const free = this.holes.filter(h => !h.who), k = Math.min(1, this.time / WK.DUR); if (!free.length) return;
+      const up = this.holes.filter(h => h.who && !h.who.hit).length; if (up >= 1 + Math.floor(k * 3.2)) return;
+      const h = free[Math.floor(Math.random() * free.length)], r = Math.random();
+      const kind = r < 0.17 ? 'bear' : r < 0.22 ? 'gold' : r < 0.34 ? 'tough' : 'zom';
+      const id = kind === 'bear' ? WK.BEARS[Math.floor(Math.random() * WK.BEARS.length)] : kind === 'tough' ? 'ZOM_BUCKET' : WK.ZOMS[Math.floor(Math.random() * WK.ZOMS.length)];
+      const asset = kind === 'bear' ? D.characters[id].asset : D.enemies[id].asset;
+      h.who = { kind, asset, hp: kind === 'tough' ? 2 : 1, k: 0, phase: 'up', stay: (kind === 'bear' ? 1.4 : 1.25) - k * 0.6, hit: false, flash: 0 };
+    },
+    update(dt) {
+      this.t += dt; this.shake = Math.max(0, this.shake - dt);
+      this.fx = this.fx.filter(f => (f.t += dt) < f.max);
+      if (this.mode !== 'play') return;
+      this.time += dt; this.left -= dt;
+      if (this.left <= 0) return this.finish();
+      const k = Math.min(1, this.time / WK.DUR);
+      this.spawnT -= dt; if (this.spawnT <= 0) { this.spawn(); this.spawnT = 0.85 - k * 0.5 + Math.random() * 0.25; }
+      for (const h of this.holes) { const w = h.who; if (!w) continue; w.flash = Math.max(0, w.flash - dt);
+        if (w.phase === 'up') { w.k = Math.min(1, w.k + dt * 7); if (w.k >= 1) w.phase = 'stay'; }
+        else if (w.phase === 'stay') { w.stay -= dt; if (w.stay <= 0) w.phase = 'down'; }
+        else { w.k -= dt * (w.hit ? 5 : 6); if (w.k <= 0) { if (!w.hit && w.kind !== 'bear') { this.combo = 0; this.esc++; } h.who = null; } } }
+    },
+    hitHole(h) {
+      const w = h.who; if (!w || w.hit || w.k < 0.35) return false;
+      if (w.kind === 'bear') {   // a friend! penalty
+        w.hit = true; w.phase = 'down'; this.combo = 0; this.bad++; this.score = Math.max(0, this.score - 5); this.left = Math.max(0.1, this.left - 3); this.shake = 0.3;
+        this.fx.push({ x: h.x, y: h.y - 170, text: 'ห้ามตีหมี! −5 · −3 วิ', color: '#FF4B4B', t: 0, max: 1 }); RK.Audio.play('defeat'); return true;
+      }
+      w.hp--; w.flash = 0.15;
+      if (w.hp > 0) { this.fx.push({ x: h.x, y: h.y - 170, text: 'แข็ง! อีกที', color: '#FFE14D', t: 0, max: 0.6 }); RK.Audio.play('attack'); return true; }
+      w.hit = true; w.phase = 'down'; this.combo++; this.bestCombo = Math.max(this.bestCombo, this.combo); this.hits++;
+      const m = this.mult(), pts = (w.kind === 'gold' ? 5 : w.kind === 'tough' ? 2 : 1) * m;
+      this.score += pts; if (w.kind === 'gold') this.left += 2;
+      this.fx.push({ x: h.x, y: h.y - 170, text: `+${pts}${w.kind === 'gold' ? ' +2 วิ' : ''}${m > 1 ? '  ×' + m : ''}`, color: w.kind === 'gold' ? '#FFD93B' : '#7CFF7A', t: 0, max: 0.8, star: true });
+      RK.Audio.play(w.kind === 'gold' ? 'donutCollect' : 'zombie'); return true;
+    },
+    finish() {
+      this.mode = 'done'; this.left = 0;
+      const W = RK.Whack.state(), paid = W.plays < WK.PLAYS, rec = this.score > W.best;
+      W.best = Math.max(W.best, this.score); W.total = (W.total || 0) + 1;
+      if (paid) { W.plays++; this.got = RK.Eco.grant(RK.Whack.reward(this.score)); } else this.got = [];
+      this.record = rec; this.paid = paid; RK.Ev.emit('minigame', 1); RK.Save.save('minigame'); RK.Audio.play('victory');
+    },
+    onTap(x, y) {
+      if (UI.tapAreas(x, y)) return;
+      if (this.mode !== 'play') return;
+      this.fx.push({ x, y, text: '🔨', t: 0, max: 0.18, hammer: true });
+      for (const h of this.holes) if (Math.abs(x - h.x) < 130 && y > h.y - 230 && y < h.y + 40) { if (this.hitHole(h)) return; }
+    },
+    draw(ctx) {
+      const W = RK.Whack.state();
+      Scenes.frame(ctx, { title: '🔨 ตีซอมบี้โผล่หลุม', bg: 'MAP_TOWN1', back: () => { if (this.mode === 'play') return UI.confirm('ออกจากมินิเกม?', ['รอบนี้จะไม่ได้รางวัล'], () => E.setScene(Scenes.modes, { tab: 6 }), 'ออก'); E.setScene(Scenes.modes, { tab: 6 }); } });
+      ctx.save(); if (this.shake > 0) ctx.translate((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 10);
+      // field
+      ctx.fillStyle = 'rgba(70,120,40,0.55)'; UI.roundRect(ctx, 330, 230, 1012, 680, 40); ctx.fill();
+      ctx.strokeStyle = '#6B3F1C'; ctx.lineWidth = 8; UI.roundRect(ctx, 330, 230, 1012, 680, 40); ctx.stroke();
+      for (const h of this.holes) {
+        // hole back
+        ctx.fillStyle = '#3B2414'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 118, 38, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#1E120A'; ctx.beginPath(); ctx.ellipse(h.x, h.y + 4, 104, 30, 0, 0, Math.PI * 2); ctx.fill();
+        const w = h.who;
+        if (w) {   // pops up out of the hole (clipped at the rim)
+          ctx.save(); ctx.beginPath(); ctx.rect(h.x - 140, h.y - 260, 280, 262); ctx.clip();
+          const img = w.kind === 'gold' ? A.tinted(w.asset, 'gold') : A.get(w.asset), sz = 175, yy = h.y + 10 - w.k * 185;
+          if (w.flash > 0 || (w.hit && w.kind !== 'bear')) { ctx.globalAlpha = 0.85; }
+          const r = A.fitImg(ctx, img, h.x - sz / 2, yy, sz, sz, true);
+          if (w.hit && w.kind !== 'bear' && r) UI.text(ctx, '💫', h.x, yy + 30, { size: 40 });
+          if (w.kind === 'gold' && !w.hit) UI.text(ctx, '★', h.x + 70, yy + 20, { size: 36, color: '#FFE14D' });
+          if (w.kind === 'tough' && w.hp > 1) UI.text(ctx, '×2', h.x + 72, yy + 28, { size: 26, color: '#fff' });
+          ctx.restore();
+        }
+        // front rim (dirt mound)
+        ctx.fillStyle = '#8B5A2B'; ctx.beginPath(); ctx.ellipse(h.x, h.y + 14, 128, 26, 0, 0, Math.PI); ctx.fill();
+        ctx.fillStyle = '#A8733C'; ctx.beginPath(); ctx.ellipse(h.x, h.y + 10, 122, 18, 0, 0, Math.PI); ctx.fill();
+      }
+      for (const f of this.fx) {
+        const k = f.t / f.max;
+        if (f.hammer) { ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(-0.9 + k * 1.2); UI.text(ctx, '🔨', 0, 0, { size: 70 }); ctx.restore(); continue; }
+        ctx.save(); ctx.globalAlpha = 1 - k; UI.text(ctx, f.text, f.x, f.y - k * 60, { size: 34, color: f.color }); ctx.restore();
+      }
+      ctx.restore();
+      // HUD
+      UI.panel(ctx, 40, 230, 270, 400, {});
+      UI.text(ctx, 'คะแนน', 175, 270, { size: 24, color: '#9A6A3A', outline: false }); UI.text(ctx, String(this.score), 175, 320, { size: 56, color: '#FF7FB0' });
+      UI.text(ctx, 'เวลา', 175, 385, { size: 24, color: '#9A6A3A', outline: false }); UI.text(ctx, String(Math.ceil(Math.max(0, this.left))), 175, 432, { size: 50, color: this.left < 10 ? '#FF4B4B' : '#6B3F1C' });
+      UI.text(ctx, `คอมโบ ${this.combo}`, 175, 495, { size: 26, color: '#2477B8', outline: false }); UI.text(ctx, `คะแนน ×${this.mult()}`, 175, 535, { size: 24, color: '#3E9A2B', outline: false });
+      UI.text(ctx, `สถิติ ${W.best}`, 175, 590, { size: 22, color: '#9A6A3A', outline: false });
+      UI.panel(ctx, 1362, 230, 270, 400, {});
+      UI.text(ctx, 'วิธีเล่น', 1497, 268, { size: 24, color: '#9A6A3A', outline: false });
+      UI.para(ctx, 'แตะซอมบี้ที่โผล่ +1 · ถังเหล็กตี 2 ที +2 · ซอมบี้ทอง +5 และ +2 วิ · ตีติดกัน 5 ครั้ง คะแนน ×2 (สูงสุด ×4) · ⚠ ห้ามตีหมี! −5 −3 วิ', 1380, 296, 236, { size: 18 });
+      UI.text(ctx, `รอบมีรางวัลวันนี้ ${Math.max(0, WK.PLAYS - W.plays)}/${WK.PLAYS}`, 1497, 600, { size: 19, color: '#B05050', outline: false });
+      if (this.mode === 'ready') {
+        ctx.fillStyle = 'rgba(40,20,10,0.55)'; ctx.fillRect(330, 230, 1012, 680);
+        UI.panel(ctx, 486, 330, 700, 460, { title: 'ตีซอมบี้โผล่หลุม' });
+        UI.para(ctx, 'ซอมบี้จะโผล่จากหลุม แตะให้ทันใน 60 วินาที ยิ่งนานยิ่งเร็ว! ระวังเพื่อนหมีโผล่มาด้วย ห้ามตีเด็ดขาด', 530, 420, 612, { size: 24 });
+        const g = RK.Whack.reward(80);
+        UI.text(ctx, `รางวัลตามคะแนน (เช่น 80 คะแนน = ${g.gold} ทอง · คุกกี้ ${g.cookie} · น้ำผึ้ง ${g.honey})`, 836, 560, { size: 19, color: '#6B3F1C', outline: false, maxW: 640 });
+        UI.text(ctx, W.plays < WK.PLAYS ? `รอบมีรางวัลวันนี้เหลือ ${WK.PLAYS - W.plays} รอบ` : 'วันนี้รับรางวัลครบแล้ว · เล่นฝึกได้ไม่จำกัด', 836, 600, { size: 21, color: W.plays < WK.PLAYS ? '#3E9A2B' : '#B05050', outline: false });
+        UI.btn(ctx, { x: 636, y: 650, w: 400, h: 100, label: '▶ เริ่มเล่น', color: 'green', forcePill: true, size: 38 }, () => this.start());
+      } else if (this.mode === 'done') {
+        ctx.fillStyle = 'rgba(40,20,10,0.6)'; ctx.fillRect(0, 0, E.W, E.H);
+        UI.panel(ctx, 436, 220, 800, 560, { title: this.record ? '🎉 สถิติใหม่!' : 'หมดเวลา!' });
+        UI.text(ctx, `${this.score} คะแนน`, 836, 330, { size: 60, color: '#FF7FB0' });
+        UI.text(ctx, `ตีโดน ${this.hits} · คอมโบสูงสุด ${this.bestCombo} · หลุดมือ ${this.esc} · ตีหมี ${this.bad}`, 836, 395, { size: 22, color: '#6B3F1C', outline: false });
+        if (this.paid) { UI.text(ctx, 'รางวัล', 836, 440, { size: 22, color: '#9A6A3A', outline: false }); RK.BattleView.drawRewards(ctx, this.got, 836, 460, 6); }
+        else UI.text(ctx, 'วันนี้รับรางวัลครบ 5 รอบแล้ว (รอบฝึก)', 836, 500, { size: 24, color: '#B05050', outline: false });
+        UI.btn(ctx, { x: 476, y: 660, w: 340, h: 90, label: 'ออก', color: 'blue', forcePill: true, size: 30 }, () => E.setScene(Scenes.modes, { tab: 6 }));
+        UI.btn(ctx, { x: 856, y: 660, w: 340, h: 90, label: 'เล่นอีกครั้ง', color: 'green', forcePill: true, size: 30 }, () => this.start());
+      }
+    }
+  });
 
   // ===== ★ ZOMBIE RUSH! event hub (v1.4): infinite waves solo / online, 8 rare heroes, event gacha + exchange =====
   const ZR_PRICE = 300, ZR_FRAG_PRICE = 120, ZR_FRAG_QTY = 40;

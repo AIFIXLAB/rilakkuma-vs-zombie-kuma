@@ -6,13 +6,39 @@
   const STAR_GOLD = [0, 0, 1000, 3000, 8000, 20000, 50000];
   const STAR_CRYSTAL = [0, 0, 0, 2, 5, 10, 20];
   const Prog = RK.Prog = {
-    MAX_STAR: 6, MAX_SKILL: 5,
+    MAX_STAR: 6, MAX_SKILL: 10,
+    // ===== Skill MASTERY (v1.5): a skill only grows by really using the character in battle =====
+    // need to reach skill L+1 (index L-1), cumulative since v1.5: minutes on the field · stages won with it · boss stages won with it
+    MASTERY: [[10, 3, 0], [30, 8, 0], [60, 15, 1], [100, 25, 2], [150, 40, 4], [220, 60, 6], [300, 85, 9], [400, 115, 12], [520, 150, 16]],
+    // the star still caps the skill: ★1→2 ★2→3 ★3→4 ★4→6 ★5→8 ★6→10
+    skillCap(star) { return Math.min(10, star + 1 + Math.max(0, star - 3)); },
+    mastery(id) { const r = Prog.rec(id); if (!r.mastery) r.mastery = { sec: 0, wins: 0, boss: 0, plays: 0 }; return r.mastery; },
+    masteryNeed(skill) { const m = Prog.MASTERY[skill - 1]; return m ? { min: m[0], wins: m[1], boss: m[2] } : null; },
+    masteryLack(id) {
+      const r = Prog.rec(id), need = Prog.masteryNeed(r.skill); if (!need) return null;
+      const m = Prog.mastery(id), out = [], min = Math.floor(m.sec / 60);
+      if (min < need.min) out.push(`ลงสนามอีก ${need.min - min} นาที`);
+      if (m.wins < need.wins) out.push(`ชนะอีก ${need.wins - m.wins} ด่าน`);
+      if (m.boss < need.boss) out.push(`ชนะด่านบอสอีก ${need.boss - m.boss}`);
+      return out.length ? 'ต้อง' + out.join(' · ') : null;
+    },
+    // called once when a battle ends: seconds each character spent alive on the field (this player's units only)
+    recordBattle(field, win, boss) {
+      const ready = [];
+      for (const id in field) {
+        if (!RK.Save.isOwned(id) || field[id] < 1) continue;
+        const r = Prog.rec(id), m = Prog.mastery(id), was = Prog.masteryLack(id);
+        m.sec += field[id]; m.plays++; if (win) m.wins++; if (win && boss) m.boss++;
+        if (was && !Prog.masteryLack(id) && r.skill < Prog.MAX_SKILL) ready.push(id);
+      }
+      return ready;
+    },
     maxLevel(star) { return 10 + star * 5; },
     rec(id) { return RK.Save.char(id); },
     // ---- costs ----
     levelCost(lv) { return { gold: Math.round(15 * Math.pow(lv, 1.5) + 50), cookie: 2 + Math.floor(lv / 3), honey: lv >= 15 ? Math.floor((lv - 12) / 3) : 0 }; },
     starCost(star) { return { frag: STAR_FRAG[star + 1], gold: STAR_GOLD[star + 1], crystal: STAR_CRYSTAL[star + 1] }; },
-    skillCost(s) { return { gold: 800 * s, recipe: s * 2 }; },
+    skillCost(s) { return { gold: s <= 4 ? 800 * s : Math.round(800 * s * Math.pow(1.35, s - 4) / 100) * 100, recipe: s * 2 + Math.max(0, s - 5) * 2 }; },
     branchCost() { return { gold: 3000, iron: 5 }; },
     awakenCost() { return { gold: 30000, crystal: 10, rainbow: 3 }; },
     // ---- final stats used in battle (doc 27: all numbers from the database) ----
@@ -117,7 +143,12 @@
       return Prog.lack(c, id);
     },
     doStar(id) { if (Prog.canStar(id) !== true) return false; const r = Prog.rec(id), c = Prog.starCost(r.star); Prog.pay(c); RK.Save.data.characters.fragments[id] -= c.frag; r.star++; Prog.done('star'); return true; },
-    canSkill(id) { const r = Prog.rec(id); if (r.skill >= Prog.MAX_SKILL) return 'สกิลสูงสุดแล้ว'; if (r.skill >= r.star + 1) return `ต้องมีดาว ${r.skill} ขึ้นไป`; return Prog.lack(Prog.skillCost(r.skill)); },
+    canSkill(id) {
+      const r = Prog.rec(id); if (r.skill >= Prog.MAX_SKILL) return 'สกิลสูงสุดแล้ว';
+      if (r.skill >= Prog.skillCap(r.star)) { let need = r.star; while (need < Prog.MAX_STAR && Prog.skillCap(need) <= r.skill) need++; return `ต้องมีดาว ${need} ขึ้นไป (★${r.star} อัปสกิลได้ถึง Lv.${Prog.skillCap(r.star)})`; }
+      const ml = Prog.masteryLack(id); if (ml) return ml;
+      return Prog.lack(Prog.skillCost(r.skill), id);
+    },
     doSkill(id) { if (Prog.canSkill(id) !== true) return false; const r = Prog.rec(id); Prog.pay(Prog.skillCost(r.skill)); r.skill++; Prog.done('skill'); return true; },
     canBranch(id, b) { const r = Prog.rec(id); if (r.star < 3) return 'ปลดล็อกสายอัปเกรดที่ดาว 3'; if (r.branch === b) return 'ใช้สายนี้อยู่แล้ว'; return Prog.lack(Prog.branchCost()); },
     doBranch(id, b) { if (Prog.canBranch(id, b) !== true) return false; Prog.pay(Prog.branchCost()); Prog.rec(id).branch = b; Prog.done('branch'); return true; },

@@ -155,13 +155,15 @@
     },
     enterTown() {
       const n = this.sel, sd = RK.Save.data;
-      if (!sd.seenStory['c' + n + 'i'] && n > 1) return Scenes.playStory(n, 'intro', () => E.setScene(Scenes.stageSelect, { town: n }));
+      if (!sd.seenStory['c' + n + 'i'] && n > 1 && D.story[n - 1]) return Scenes.playStory(n, 'intro', () => E.setScene(Scenes.stageSelect, { town: n }));
       E.setScene(Scenes.stageSelect, { town: n });
     },
     draw(ctx) {
-      A.drawFit(ctx, 'BG_SELECT_TOWN', 0, 0, E.W, E.H);
-      const sd = RK.Save.data;
-      D.towns.forEach((t, i) => {
+      const sd = RK.Save.data, page = this.sel > 8 ? 2 : 1, ch2 = sd.towns.unlocked.includes(9);
+      // chapter 2 = the same 8 towns at night (the painted map darkened at runtime)
+      A.fitImg(ctx, A.get(page === 2 ? 'BG_SELECT_TOWN_NIGHT' : 'BG_SELECT_TOWN') || A.get('BG_SELECT_TOWN'), 0, 0, E.W, E.H);
+      if (page === 2) { ctx.fillStyle = 'rgba(30,20,70,0.85)'; UI.roundRect(ctx, 380, 102, 520, 48, 24); ctx.fill(); UI.text(ctx, '🌙 บทที่ 2 · คืนซอมบี้', 640, 127, { size: 28, color: '#E6E9FF', outlineColor: '#1E1446' }); }
+      D.towns.filter(t => page === 2 ? t.id > 8 : t.id <= 8).forEach((t, i) => {
         const r = TOWN_CARDS[i], unlocked = sd.towns.unlocked.includes(t.id), [cx, cy] = STAR_TXT[i];
         ctx.fillStyle = 'rgba(70,40,60,0.96)'; UI.roundRect(ctx, cx - 44, cy - 19, 92, 38, 12); ctx.fill();
         UI.text(ctx, `${RK.Save.totalStars(t.id)}/45`, cx + 2, cy + 1, { size: 22, outlineColor: '#3a1a30' });
@@ -181,10 +183,19 @@
       UI.text(ctx, 'บอสประจำเมือง', px + pw / 2, py + 545, { size: 22, color: '#9A6A3A', outline: false });
       A.fitImg(ctx, A.get(D.enemies[T.boss].asset), px + 40, py + 560, 130, 140, true);
       UI.text(ctx, D.enemies[T.boss].nameTH, px + 320, py + 610, { size: 26, color: '#B05050', outline: false, maxW: 300 });
-      UI.text(ctx, 'แตะเมืองซ้ำหรือกดเริ่มเล่น', px + 320, py + 650, { size: 18, color: '#9A6A3A', outline: false });
+      if (T.moon) {   // chapter 2: the boss stage gives a Moon hero
+        const got = RK.Save.isOwned(T.moon); UI.text(ctx, got ? 'ได้ฮีโร่จันทราแล้ว ✓' : 'ชนะบอสได้ฮีโร่:', px + 320, py + 648, { size: 17, color: '#5A4FC8', outline: false });
+        A.fitImg(ctx, got ? A.get(D.characters[T.moon].asset) : A.silhouette(D.characters[T.moon].asset), px + 410, py + 612, 70, 76, true);
+        UI.text(ctx, D.characters[T.moon].nameTH, px + 300, py + 676, { size: 15, color: '#5A4FC8', outline: false, maxW: 220 });
+      } else UI.text(ctx, 'แตะเมืองซ้ำหรือกดเริ่มเล่น', px + 320, py + 650, { size: 18, color: '#9A6A3A', outline: false });
       UI.area(R(1213, 751, 400, 109), () => { RK.Audio.play('buttonClick'); this.enterTown(); });
       UI.btn(ctx, { label: 'กลับ', icon: 'UI_ICON_ARROW_LEFT', color: 'gray', forcePill: true, x: 10, y: 868, w: 200, h: 66, size: 26 }, () => E.setScene(Scenes.lobby));
       UI.btn(ctx, { label: 'เนื้อเรื่อง', color: 'pink', forcePill: true, x: 230, y: 868, w: 200, h: 66, size: 24 }, () => Scenes.playStory(this.sel, 'intro', () => E.setScene(Scenes.townSelect, { town: this.sel })));
+      // chapter pages
+      UI.btn(ctx, { label: 'บทที่ 1', color: page === 1 ? 'yellow' : 'gray', forcePill: true, x: 470, y: 868, w: 200, h: 66, size: 24 }, () => { if (page !== 1) this.sel = Math.min(8, Math.max(...sd.towns.unlocked.filter(n => n <= 8))); });
+      UI.btn(ctx, { label: ch2 ? 'บทที่ 2 🌙' : '🔒 บทที่ 2', color: page === 2 ? 'purple' : ch2 ? 'blue' : 'gray', forcePill: true, x: 690, y: 868, w: 230, h: 66, size: 24 }, () => {
+        if (!ch2) return UI.toast('ผ่าน Town 8 ด่าน 15 (บอสสุดท้าย) เพื่อปลดล็อกบทที่ 2 · คืนซอมบี้');
+        if (page !== 2) this.sel = Math.max(...sd.towns.unlocked.filter(n => n > 8)); });
     }
   });
 
@@ -258,7 +269,7 @@
     UI.text(ctx, `Wave ${st.mode === 'endless' || st.endless ? '∞' : st.waves.length} · โดนัทเริ่ม ${st.startingDonut} · พลังแนะนำ ${st.recommendedPower || '-'}`, x + w / 2, y + 80, { size: 20, color: '#9A6A3A', outline: false });
     UI.text(ctx, `พลังทีมของคุณ ${pw}`, x + w / 2, y + 106, { size: 20, color: pw >= (st.recommendedPower || 0) ? '#3E9A2B' : '#D33', outline: false });
     const ens = st.zr ? ['ZR_TEDDY_KING'].concat(D.zrZombies) : []; (st.waves || []).forEach(wv => wv.spawns.forEach(g => { if (!ens.includes(g.enemy)) ens.push(g.enemy); }));
-    ens.slice(0, Math.floor((w - 40) / 70)).forEach((id, i) => { const e = D.enemies[id]; A.fitImg(ctx, A.get(e.asset), x + 24 + i * 70, y + 114, 62, 64, true); if (e.isBoss || e.miniBoss) UI.text(ctx, 'BOSS', x + 55 + i * 70, y + 122, { size: 13, color: '#FF6B6B' }); });
+    ens.slice(0, Math.floor((w - 40) / 70) - 1).forEach((id, i) => { const e = D.enemies[id]; A.fitImg(ctx, A.get(e.asset), x + 24 + i * 70, y + 114, 62, 64, true); if (e.isBoss || e.miniBoss) UI.text(ctx, 'BOSS', x + 55 + i * 70, y + 122, { size: 13, color: '#FF6B6B' }); });
     Scenes.rewardRows(ctx, st, x + 16, y + 186, w - 32);
     (st.stars || []).forEach((s, i) => UI.text(ctx, `★ ${s.text}`, x + 30 + i * 205, y + h - 22, { size: 16, align: 'left', color: ((sd.stages[st.id] || { stars: [] }).stars[i]) ? '#3E9A2B' : '#9A6A3A', outline: false, maxW: 200 }));
   };

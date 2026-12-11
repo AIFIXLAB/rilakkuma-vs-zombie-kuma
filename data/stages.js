@@ -154,8 +154,9 @@ RK.Data.difficulty = d => { const q = v => Math.round(v * 1e8) / 1e8; return { h
     () => ({ type: 'maxUnits', value: 14, text: 'วางตัวละครไม่เกิน 14 ตัว' }),
     () => ({ type: 'timeUnder', value: 360, text: 'ผ่านภายใน 6 นาที' })
   ];
+  // chapter 2 (night towns 9–16): difficulty d 101–213
   RK.Data.genStoryStage = function (town, n) {
-    const T = RK.Data.towns[town - 1], d = (town - 1) * 15 + n, r = rng(town * 1000 + n * 17 + 7);
+    const T = RK.Data.towns[town - 1], d = town <= 8 ? (town - 1) * 15 + n : 100 + (town - 9) * 14 + n, r = rng(town * 1000 + n * 17 + 7);
     const pools = { basic: T.basic.slice(), special: [], ranged: T.ranged.slice() };
     if (n >= 4) pools.special.push(T.special[0]);
     if (n >= 7) pools.special.push(...T.special.slice(1));
@@ -182,6 +183,41 @@ RK.Data.difficulty = d => { const q = v => Math.round(v * 1e8) / 1e8; return { h
     if (h) { const g = RK.Data.genStoryStage(t, n); RK.Data.stages[id] = Object.assign(g, h, { mode: 'story', d: g.d, scale: { hp: 1, atk: 1 }, reward: Object.assign({}, g.reward, h.reward) }); }
     else RK.Data.stages[id] = RK.Data.genStoryStage(t, n);
   }
+
+  // ================= CHAPTER 2 · คืนซอมบี้ (v1.5): Town 9–16 = the 8 towns at night =================
+  // Same painted boards, darkened to night at runtime (RK.Assets night maps). Enemies: the town's own zombies, their
+  // MUTANT forms (purple, much tougher), the 15 animal zombies from Zombie Rush, and a SHADOW version of each boss.
+  // Each boss stage (S15) unlocks one Moon hero (data/characters.js).
+  (function () {
+    const E = RK.Data.enemies, clone = o => JSON.parse(JSON.stringify(o));
+    const mutant = id => { const k = 'MUT_' + id; if (E[k]) return k; const b = E[id], m = clone(b);
+      Object.assign(m, { id: k, asset: 'MUT_' + b.asset, variant: { base: b.asset, tint: '#8A4CFF', amount: 0.42, dark: 0.08 }, nameTH: 'ร่างกลายพันธุ์ ' + b.nameTH, name: 'Mutant ' + b.name,
+        hp: Math.round(b.hp * 1.7), atk: Math.round(b.atk * 1.35), def: (b.def || 0) + 2, speed: +(b.speed * 1.1).toFixed(3), desc: 'ร่างกลายพันธุ์ยามค่ำคืน: HP ×1.7 ATK ×1.35 เร็วขึ้น', night: true });
+      if (m.armorHp) m.armorHp = Math.round(m.armorHp * 1.5); if (m.shieldHp) m.shieldHp = Math.round(m.shieldHp * 1.5); if (m.reward && m.reward.gold) m.reward.gold = Math.round(m.reward.gold * 1.6);
+      E[k] = m; return k; };
+    const shadow = id => { const k = 'NIGHT_' + id; if (E[k]) return k; const b = E[id], m = clone(b);
+      Object.assign(m, { id: k, asset: 'NIGHT_' + b.asset, variant: { base: b.asset, tint: '#3B2A7A', amount: 0.5, dark: 0.18 }, nameTH: 'เงา' + b.nameTH, name: 'Shadow ' + b.name,
+        hp: Math.round(b.hp * 1.8), atk: Math.round(b.atk * 1.4), def: (b.def || 0) + 3, night: true });
+      if (m.armorHp) m.armorHp = Math.round(m.armorHp * 1.6); if (m.shieldHp) m.shieldHp = Math.round(m.shieldHp * 1.6); if (m.reward && m.reward.gold) m.reward.gold = Math.round(m.reward.gold * 2);
+      E[k] = m; return k; };
+    const ZRP = [['ZR_BEAR', 'ZR_CHICK'], ['ZR_DUCK', 'ZR_SQUIRREL'], ['ZR_PANDA', 'ZR_PIG'], ['ZR_SHEEP', 'ZR_PENGUIN'], ['ZR_HEDGEHOG', 'ZR_DEER'], ['ZR_GHOST', 'ZR_COW'], ['ZR_WOLF', 'ZR_SHARK'], ['ZR_ELEPHANT', 'ZR_WOLF']];
+    const MOON = ['MOON_DEER', 'MOON_WHISK_KORI', 'MOON_ZAPPER_KUMA', 'MOON_FOX', 'MOON_FAN_KORI', 'MOON_WOK_PANDA', 'MOON_YARN_BEAR', 'MOON_ELEPHANT'];
+    for (let k = 1; k <= 8; k++) {
+      const T = RK.Data.towns[k - 1], base = RK.Data.maps[T.map], mid = T.map + '_NIGHT';
+      RK.Data.maps[mid] = Object.assign({}, base, { id: mid, asset: T.map + '_NIGHT', night: true });
+      const town = { id: 8 + k, key: 'TOWN' + (8 + k), name: T.name + ' Night', nameTH: T.nameTH + ' ยามค่ำคืน', map: mid, chapter: 8 + k, night: true, base: k,
+        boss: shadow(T.boss), mini: shadow(T.mini), basic: T.basic.concat([ZRP[k - 1][0]]),
+        special: T.special.map(mutant).concat([ZRP[k - 1][1]]), ranged: T.ranged.concat(k >= 3 ? ['ZR_PENGUIN'] : []), terrain: T.terrain.slice(), moon: MOON[k - 1] };
+      RK.Data.towns.push(town);
+      RK.Data.storyUnlocks[`T${8 + k}-S15`] = [MOON[k - 1]];
+    }
+    RK.Data.chapters = [{ n: 1, titleTH: 'บทที่ 1 · ภารกิจโดนัท', towns: [1, 2, 3, 4, 5, 6, 7, 8] }, { n: 2, titleTH: 'บทที่ 2 · คืนซอมบี้ 🌙', towns: [9, 10, 11, 12, 13, 14, 15, 16] }];
+    for (let t = 9; t <= 16; t++) for (let n = 1; n <= 15; n++) {
+      const st = RK.Data.genStoryStage(t, n); st.night = true;
+      st.reward.gems = Math.round(st.reward.gems * 1.5); st.reward.materials.rainbow = n === 15 ? 1 : 0; st.reward.materials.iron = n % 5 === 0 ? 2 : 0;
+      RK.Data.stages[st.id] = st;
+    }
+  })();
 
   // ---------------- Events (doc 15.14) ----------------
   RK.Data.events = [
@@ -235,7 +271,7 @@ RK.Data.difficulty = d => { const q = v => Math.round(v * 1e8) / 1e8; return { h
   });
 
   // ---------------- CO-OP campaign (10 rows) ----------------
-  RK.Data.coopStages = RK.Data.towns.map((T, i) => {
+  RK.Data.coopStages = RK.Data.towns.filter(T => !T.night).map((T, i) => {   // CO-OP: the 8 day towns
     const id = `CO-${i + 1}`, r = rng(5000 + i), d = i === 0 ? 3 : 8 + i * 14;   // CO-1 is open from the start → gentler
     const lanes = 'random';
     RK.Data.stages[id] = { id, mode: 'coop', number: i + 1, name: `CO-OP · ${T.nameTH}`, map: 'MAP_COOP10', startingDonut: 300 + d * 3, baseHP: Math.round(1600 * RK.Data.difficulty(d).atk / 50) * 50, d, scale: { hp: RK.Data.difficulty(d).hp * 1.25, atk: RK.Data.difficulty(d).atk },

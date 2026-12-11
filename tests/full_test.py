@@ -35,7 +35,7 @@ async def main():
         rec('Menu', 'Story Mode → คัทซีน/เลือกเมือง', await ev('RK.Engine.scene===RK.Scenes.intro || RK.Engine.scene===RK.Scenes.townSelect'))
         await ev("RK.Engine.setScene(RK.Scenes.lobby)"); await ev('RK.Engine.tap(850,480)')
         rec('Menu', 'โหมดไม่รู้จบ → หน้าเตรียมด่าน', await ev("RK.Engine.scene===RK.Scenes.pre && RK.Scenes.pre.args.stageId==='ENDLESS'"))
-        rec('Data', 'ด่านเนื้อเรื่องครบ 120 ด่าน (8 เมือง × 15)', await ev("Object.values(RK.Data.stages).filter(s=>s.mode==='story').length") == 120)
+        rec('Data', 'ด่านเนื้อเรื่องครบ 240 ด่าน (บทที่ 1 + บทที่ 2 · 16 เมือง × 15)', await ev("Object.values(RK.Data.stages).filter(s=>s.mode==='story').length") == 240)
         rec('Data', 'ด่าน 10 มีมินิบอส / ด่าน 15 มีบอส ทุกเมือง', await ev("RK.Data.towns.every(t=>RK.Data.stages[`T${t.id}-S10`].waves.some(w=>w.spawns.some(g=>g.mini)) && RK.Data.stages[`T${t.id}-S15`].waves.some(w=>w.spawns.some(g=>g.boss)))"))
         rec('Data', 'ตัวละคร 66 ตัว / กับดัก 15 / ศัตรู', await ev("[Object.keys(RK.Data.characters).length, Object.keys(RK.Data.traps).length, Object.keys(RK.Data.enemies).length].join('/')"), '')
         rec('Data', 'โหมด: กิจกรรม 6×5 ด่าน, ท้าทาย 10, CO-OP 8', await ev("RK.Data.events.length*5 + RK.Data.challenges.length + RK.Data.coopStages.length") == 48)
@@ -109,6 +109,9 @@ async def main():
         rec('Upgrade', 'เลเวลตันที่ 15 (★1) ต้อง Star Evolution', isinstance(cap, str) and await ev("RK.Save.char('ATK_DONUT_KUMA').level") == 15, cap)
         for _ in range(5): await ev("RK.Prog.doStar('ATK_DONUT_KUMA')")
         rec('Upgrade', 'Star Evolution ถึง ★6 (ใช้เศษ)', await ev("RK.Save.char('ATK_DONUT_KUMA').star") == 6, f"เศษเหลือ {await ev('RK.Save.data.characters.fragments.ATK_DONUT_KUMA')}")
+        no_mastery = await ev("RK.Prog.canSkill('ATK_DONUT_KUMA')")
+        rec('Upgrade', 'อัปสกิลต้องสะสมลงสนาม/ชนะก่อน (v1.5)', isinstance(no_mastery, str) and 'ลงสนาม' in no_mastery, no_mastery)
+        await ev("(()=>{ const m=RK.Prog.mastery('ATK_DONUT_KUMA'); m.sec=100*60; m.wins=25; m.boss=2; return 1 })()")   # as if played a lot with it
         for _ in range(4): await ev("RK.Prog.doSkill('ATK_DONUT_KUMA')")
         await ev("RK.Prog.doBranch('ATK_DONUT_KUMA',0)")
         for _ in range(30): await ev("RK.Prog.doLevel('ATK_DONUT_KUMA')")
@@ -183,7 +186,7 @@ async def main():
         rec('Gift', 'จดหมายต้อนรับ + โค้ด KUMA2026 + ของขวัญรายวัน', await ev("(()=>{const sd=RK.Save.data; const g=sd.cur.gems; RK.Engine.setScene(RK.Scenes.gift,{tab:2}); RK.Engine.render(); RK.Engine.tap(1300+20,240+18+20); RK.UI.closeModal(); return sd.mail[0].claimed && sd.cur.gems>g})()"))
 
         # ---------- Events ----------
-        await fresh(); await ev("TB.setup(5)")
+        await fresh(); await ev("TB.setup(9)")   # strong enough for whichever event is on today's date
         act = await ev("RK.EventsSys.active().id"); other = await ev("RK.Data.events.find(e=>e.id!==RK.EventsSys.active().id).id")
         r = await ev(f"TB.run('EV-{act}-1', 900)")
         ed = await ev(f"RK.Eco.get('eventDonut','{act}')")

@@ -622,6 +622,11 @@
         btns.push({ label: 'กลับห้อง', color: 'green', forcePill: true, action: () => b.net.backToRoom() });
         UI.text(ctx, 'ออนไลน์ · ' + (b.args.names || []).join(' + '), x + pw / 2, y + ph - 130, { size: 20, color: '#9A6A3A', outline: false });
       }
+      if (Rz.ready && Rz.ready.length) {   // skill mastery reached: these characters can now upgrade their skill
+        const names = Rz.ready.map(id => (D.characters[id] || {}).nameTH || id).join(', ');
+        ctx.fillStyle = 'rgba(255,225,77,0.3)'; UI.roundRect(ctx, x + 60, y + ph - 168, pw - 120, 40, 20); ctx.fill();
+        UI.text(ctx, `⭐ สะสมครบแล้ว อัปสกิลได้: ${names}`, x + pw / 2, y + ph - 148, { size: 22, color: '#B8650A', outline: false, maxW: pw - 140 });
+      }
       const bw = 250, gap = 26, tw = btns.length * bw + (btns.length - 1) * gap;
       Rz.btns = btns.map((o, i) => Object.assign(o, { x: x + (pw - tw) / 2 + i * (bw + gap), y: y + ph - 108, w: bw, h: 80, size: 28 }));
       Rz.btns.forEach(o => UI.button(ctx, o));

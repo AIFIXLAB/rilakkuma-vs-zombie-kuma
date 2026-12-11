@@ -7,7 +7,7 @@
   const RORDER = { Legend: 0, Epic: 1, Rare: 2, Common: 3 };
   const charList = role => Object.keys(D.characters).filter(id => role === 'All' || D.characters[id].role === role)
     .sort((a, b) => (RK.Save.isOwned(b) - RK.Save.isOwned(a)) || RORDER[D.characters[a].rarity] - RORDER[D.characters[b].rarity] || D.characters[a].cost - D.characters[b].cost);
-  const unlockHow = id => { if (D.characters[id] && D.characters[id].eventOnly) return 'อีเว้นท์ Zombie Rush: ตู้กาชา / แลกด้วยตั๋ว'; for (const k in D.stages) { const r = D.stages[k].reward; if (r && r.unlock && r.unlock.includes(id)) return `ผ่านด่าน ${k}`; } return 'สุ่มกาชา / ร้านตัวละคร / สะสมเศษ'; };
+  const unlockHow = id => { if (D.characters[id] && D.characters[id].eventOnly === 'NIGHT') { const t = D.towns.find(t => t.moon === id); return t ? `บทที่ 2: ชนะบอส Town ${t.id} (${t.nameTH})` : 'บทที่ 2'; } if (D.characters[id] && D.characters[id].eventOnly) return 'อีเว้นท์ Zombie Rush: ตู้กาชา / แลกด้วยตั๋ว'; for (const k in D.stages) { const r = D.stages[k].reward; if (r && r.unlock && r.unlock.includes(id)) return `ผ่านด่าน ${k}`; } return 'สุ่มกาชา / ร้านตัวละคร / สะสมเศษ'; };
   Scenes.unlockHow = unlockHow;
 
   Scenes.collection = Scenes.make({
@@ -186,11 +186,24 @@
         UI.text(ctx, 'หาเศษได้จาก: ผ่านด่าน, กาชา (ตัวซ้ำ), ร้านตัวละคร', X + Wd / 2, Y + 240, { size: 18, color: '#9A6A3A', outline: false });
         actBtn('วิวัฒนาการ ★', ok, () => this.confirm('Star Evolution', this.statRows(st), this.statRows(after), cost, () => P.doStar(id)), cost);
       } else if (this.tab === 2) {
-        const ok = P.canSkill(id), cost = P.skillCost(rec.skill);
-        UI.text(ctx, `${c.skill.name}  Lv.${rec.skill} → ${Math.min(5, rec.skill + 1)}`, X + Wd / 2, Y + 20, { size: 26, color: '#6B3F1C', outline: false });
-        UI.para(ctx, c.skill.desc + ' และ ATK +5% ต่อเลเวลสกิล', X + 20, Y + 70, Wd - 40, { size: 20 });
-        for (let s = 1; s <= 5; s++) A.drawFit(ctx, s <= rec.skill ? 'UI_ICON_STAR' : 'UI_ICON_STAR_BRONZE', X + 60 + (s - 1) * 80, Y + 160, 64, 64);
-        UI.text(ctx, 'ใช้: ' + Scenes.costText(cost) + ' · ต้องมีดาว ≥ เลเวลสกิล', X + Wd / 2, Y + 270, { size: 18, color: '#B05050', outline: false, maxW: Wd - 20 });
+        // skill grows only through real battles: minutes on the field + stages won (+ boss stages) — then gold & recipes
+        const ok = P.canSkill(id), cost = P.skillCost(rec.skill), maxed = rec.skill >= P.MAX_SKILL, need = P.masteryNeed(rec.skill), m = P.mastery(id);
+        UI.text(ctx, maxed ? `${c.skill.name}  Lv.${rec.skill} (สูงสุด)` : `${c.skill.name}  Lv.${rec.skill} → ${rec.skill + 1}`, X + Wd / 2, Y + 14, { size: 25, color: '#6B3F1C', outline: false, maxW: Wd - 10 });
+        UI.text(ctx, /ATK \+5%/.test(c.skill.desc) ? c.skill.desc : c.skill.desc + ' · ATK +5%/เลเวลสกิล', X + Wd / 2, Y + 46, { size: 17, color: '#9A6A3A', outline: false, maxW: Wd - 10 });
+        for (let s = 1; s <= P.MAX_SKILL; s++) A.drawFit(ctx, s <= rec.skill ? 'UI_ICON_STAR' : 'UI_ICON_STAR_BRONZE', X + 14 + (s - 1) * 48, Y + 66, 42, 42);
+        if (!maxed) {
+          const bars = [['ลงสนาม', Math.floor(m.sec / 60), need.min, 'นาที', '#8BE05F'], ['ชนะด่าน', m.wins, need.wins, 'ด่าน', '#7FC8FF']];
+          if (need.boss) bars.push(['ชนะด่านบอส', m.boss, need.boss, 'ครั้ง', '#FF9B7F']);
+          bars.forEach(([label, have, want, unit, col], i) => {
+            const yy = Y + 122 + i * 42, done = have >= want;
+            UI.text(ctx, label, X + 8, yy + 15, { size: 18, align: 'left', color: '#6B3F1C', outline: false });
+            Scenes.progressBar(ctx, X + 118, yy, Wd - 128, 30, want ? have / want : 1, done ? '#3E9A2B' : col);
+            UI.text(ctx, `${done ? '✓ ' : ''}${Math.min(have, want)}/${want} ${unit}`, X + 118 + (Wd - 128) / 2, yy + 15, { size: 17 });
+          });
+          UI.text(ctx, `สะสมทั้งหมด: ลงสนาม ${Math.floor(m.sec / 60)} นาที · ${m.plays} ศึก · ชนะ ${m.wins} · บอส ${m.boss}`, X + Wd / 2, Y + 262, { size: 16, color: '#9A6A3A', outline: false, maxW: Wd - 10 });
+          UI.text(ctx, 'ใช้: ' + Scenes.costText(cost) + ` · ★${rec.star} อัปได้ถึง Lv.${P.skillCap(rec.star)}`, X + Wd / 2, Y + 292, { size: 17, color: '#B05050', outline: false, maxW: Wd - 10 });
+          UI.text(ctx, 'สะสมได้จากการเอาตัวนี้ลงสนามบ่อย ๆ และชนะด่าน', X + Wd / 2, Y + 322, { size: 16, color: '#2477B8', outline: false, maxW: Wd - 10 });
+        }
         actBtn('อัปสกิล', ok, () => this.confirm('Skill Upgrade', [['Skill', 'Lv.' + rec.skill]], [['Skill', 'Lv.' + (rec.skill + 1)]], cost, () => P.doSkill(id)), cost);
       } else if (this.tab === 3) {
         UI.text(ctx, 'Upgrade Mode — เลือก 1 สาย (ปลดล็อกที่ ★3)', X + Wd / 2, Y + 10, { size: 22, color: '#6B3F1C', outline: false });

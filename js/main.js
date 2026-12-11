@@ -23,6 +23,7 @@
     RK.Music.applyVolume();
     E.init();
     E.setScene(Loading);
+    RK.Assets.defineNight(['MAP_TOWN1', 'MAP_TOWN2', 'MAP_TOWN3', 'MAP_TOWN4', 'MAP_TOWN5', 'MAP_TOWN6', 'MAP_TOWN7', 'MAP_TOWN8', 'BG_SELECT_TOWN']);   // chapter 2 night boards
     const boot = Array.from(new Set(RK.Assets.allSprites().concat(RK.Assets.BOOT_SCREENS)));
     const minShow = performance.now() + 1200;   // let the loading art be seen even on a fast connection
     RK.Assets.load(['BG_ZR_LOADING']).catch(() => {}).then(() => RK.Assets.load(boot, p => Loading.p = p)).then(() => new Promise(r => setTimeout(r, Math.max(0, minShow - performance.now())))).then(() => {

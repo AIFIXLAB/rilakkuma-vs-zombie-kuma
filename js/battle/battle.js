@@ -458,6 +458,9 @@
       if (this.state !== 'play') return;
       this.t += dt;
       this.players.forEach(p => { for (const k in p.cd) p.cd[k] = Math.max(0, p.cd[k] - dt); });
+      // skill mastery: seconds each of MY characters spends alive on the field (local bookkeeping, not game state)
+      const fs = this.fieldSec || (this.fieldSec = {});
+      for (const u of this.units) if (!u.dying && (!this.net || u.pid === this.localPid)) { const id = u.data.id; fs[id] = (fs[id] || 0) + dt; }
       this.skill.gauge = Math.min(3, this.skill.gauge + dt * 0.006);
       if (this.mode === 'vs') { this.updateVS(dt); RK.AI && RK.AI.tick(this, dt); }
       this.updateWaves(dt);
@@ -593,9 +596,18 @@
         }
       });
     },
+    // skill mastery for every character this player put on the field (once per battle)
+    recordMastery(win) {
+      if (this.masteryDone) return this.masteryReady || [];
+      this.masteryDone = true;
+      const st = this.stage, boss = this.stats.bosses > 0 || (st.waves || []).some(w => w.spawns.some(g => g.boss || (D.enemies[g.enemy] && D.enemies[g.enemy].isBoss)));
+      this.masteryReady = RK.Prog.recordBattle(this.fieldSec || {}, win, boss);
+      return this.masteryReady;
+    },
     win() {
       if (this.state !== 'play') return;
       this.state = 'won';
+      this.recordMastery(true);
       const sd = RK.Save.data, st = this.stage, stars = this.evalStars(), reward = st.reward || {};
       const key = st.id, rec = sd.stages[key] || (sd.stages[key] = { cleared: false, stars: [false, false, false], plays: 0, bestTime: null });
       const firstClear = !rec.cleared, had3 = rec.stars.every(Boolean);
@@ -616,20 +628,21 @@
       // unlock next stage / town
       let nextId = null, story = null;
       if (st.mode === 'story') {
-        nextId = st.number < D.stagesPerTown ? `T${st.town}-S${st.number + 1}` : (st.town < 8 ? `T${st.town + 1}-S1` : null);
+        nextId = st.number < D.stagesPerTown ? `T${st.town}-S${st.number + 1}` : (st.town < D.towns.length ? `T${st.town + 1}-S1` : null);
         if (nextId && !sd.unlockedStages.includes(nextId)) sd.unlockedStages.push(nextId);
-        if (st.number === D.stagesPerTown && st.town < 8 && !sd.towns.unlocked.includes(st.town + 1)) sd.towns.unlocked.push(st.town + 1);
-        if (st.number === D.stagesPerTown && !sd.seenStory['c' + st.town + 'o']) story = { chapter: st.town, part: 'outro' };
+        if (st.number === D.stagesPerTown && st.town < D.towns.length && !sd.towns.unlocked.includes(st.town + 1)) sd.towns.unlocked.push(st.town + 1);
+        if (st.number === D.stagesPerTown && D.story[st.town - 1] && !sd.seenStory['c' + st.town + 'o']) story = { chapter: st.town, part: 'outro' };
       }
       if (st.mode === 'event') { const ev = D.events.find(e => e.id === st.event); const i = ev.stages.indexOf(st.id); nextId = ev.stages[i + 1] || null; }
       if (st.mode === 'challenge') { const i = D.challenges.indexOf(st.id); nextId = D.challenges[i + 1] || null; }
       const ok = RK.Save.save('stage-clear');
-      this.result = { win: true, stars, got, t: 0, saved: ok, nextId, time: this.t, surviving: this.units.filter(u => !u.dying).length, firstClear, story };
+      this.result = { win: true, stars, got, t: 0, saved: ok, nextId, ready: this.masteryReady, time: this.t, surviving: this.units.filter(u => !u.dying).length, firstClear, story };
       RK.Audio.play('victory');
     },
     lose() {
       if (this.state !== 'play') return;
       this.state = 'lost';
+      this.recordMastery(!!this.potRun && this.potWaves >= 5);   // an endless run that cleared 5+ waves counts as a win
       const sd = RK.Save.data;
       let got = [];
       if (this.potRun) {   // pot of every cleared wave + zombie gold — each device grants it to its own save
@@ -650,18 +663,19 @@
         RK.Ev.emit('endlessWave', wave);
       } else sd.stats.losses++;
       RK.Save.save('stage-lose');
-      this.result = { win: false, endless: this.endless, coopEndless: this.coopEndless, potRun: this.potRun, zr: !!this.stage.zr, cleared: this.potWaves, cashedOut: !!this.cashedOut, wave: this.waveIdx + 1, got, t: 0, time: this.t };
+      this.result = { win: false, ready: this.masteryReady, endless: this.endless, coopEndless: this.coopEndless, potRun: this.potRun, zr: !!this.stage.zr, cleared: this.potWaves, cashedOut: !!this.cashedOut, wave: this.waveIdx + 1, got, t: 0, time: this.t };
       RK.Audio.play('defeat');
     },
     endVS(winner) {
       if (this.state !== 'play') return;
       this.state = 'ended';
       const v = this.vs, human = this.net ? (v.bearCtl === 'human' ? 'bear' : 'zombie') : v.bearCtl === 'human' && v.zombieCtl === 'cpu' ? 'bear' : v.zombieCtl === 'human' && v.bearCtl === 'cpu' ? 'zombie' : null;
+      this.recordMastery(winner === 'bear' && human !== 'zombie');
       let got = [];
       if (human && winner === human) { got = RK.Eco.grant({ gold: 300, exp: 40, zticket: 1 }); RK.Ev.emit('vsWin', 1); RK.Save.data.stats.wins++; }
       else if (!human && winner !== 'draw') { got = RK.Eco.grant({ gold: 150, exp: 20 }); RK.Ev.emit('vsWin', 1); }
       RK.Save.save('vs-end');
-      this.result = { win: winner !== 'draw' && (!human || winner === human), vs: true, winner, got, t: 0, time: this.t };
+      this.result = { win: winner !== 'draw' && (!human || winner === human), ready: this.masteryReady, vs: true, winner, got, t: 0, time: this.t };
       RK.Audio.play(winner === 'draw' ? 'defeat' : 'victory');
     },
 

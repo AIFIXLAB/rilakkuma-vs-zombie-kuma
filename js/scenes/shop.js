@@ -14,7 +14,7 @@
       Object.keys(D.characters).filter(id => id !== 'FACTORY' && !D.characters[id].eventOnly).forEach(id => {
         const c = D.characters[id];
         if (!RK.Save.isOwned(id)) out.push({ key: 'ch_' + id, type: 'character', id, qty: 1, price: CHAR_PRICE[c.rarity], cur: 'gems', limit: 1 });
-        else out.push({ key: 'fr_' + id, type: 'fragment', id: 'FRAG_' + id, qty: 10, price: 800 + { Common: 0, Rare: 400, Epic: 1200, Legend: 2400 }[c.rarity], cur: 'gold', limit: 5, daily: true });
+        else out.push({ key: 'fr_' + id, type: 'fragment', id: 'FRAG_' + id, qty: 10, price: 800 + { Common: 0, Rare: 400, Epic: 1200, Legend: 2400 }[c.rarity], cur: 'gold' });   // fragments: no daily limit (v1.5)
       });
       return out;
     }
@@ -54,7 +54,7 @@
     RK.Ev.emit('shopBuy', count); RK.Save.save('shop'); RK.Audio.play('buttonClick');
     UI.showRewards(count > 1 ? `ซื้อสำเร็จ! ×${count}` : 'ซื้อสำเร็จ!', got);
   }
-  Scenes.buyItem = buy;
+  Scenes.buyItem = buy; Scenes.shopItems = items;
   Scenes.itemCard = function (ctx, it, r, owned, onTap, extra) {
     const inf = RK.Eco.info(it.type === 'character' ? it.id : it.id);
     UI.box(ctx, r.x, r.y, r.w, r.h, '#FFF9EE', it.type === 'character' ? UI.RAR[D.characters[it.id].rarity] : '#D9B98C', 18);

@@ -353,3 +353,37 @@ RK.Data.vsStartingZombies = ['ZOM_NORMAL', 'ZOM_NURSE', 'ZOM_CONE', 'ZOM_BUCKET'
     support: { type: 'sweep', interval: 6, cells: 3, push: 1.4, stun: 1 }, skill: { name: 'Dust Storm', desc: 'ATK +5%/เลเวล' }, passive: 'Storm Push' });
   RK.Data.zrHeroes = ['ZR_KITTY', 'ZR_KUROMI', 'ZR_MELODY', 'ZR_PURIN', 'ZR_CINNA', 'ZR_KEROPPI', 'ZR_BADTZ', 'ZR_POCHACCO'];
 })();
+
+// ===================== Chapter 2 MOON heroes (v1.5) — one per night-town boss stage (T9–T16 S15) =====================
+// Moonlit forms of existing characters (same user art, silver-blue tint at runtime) with much stronger stats and an
+// extra moon power. Not in any gacha/shop: only from clearing the night bosses.
+(function () {
+  const C = RK.Data.characters, clone = o => JSON.parse(JSON.stringify(o));
+  function moon(id, baseId, o) {
+    const b = C[baseId], c = clone(b);
+    Object.assign(c, { id, asset: 'MOON_' + b.asset, variant: { base: b.asset, tint: '#8FA8FF', amount: 0.45, dark: 0 }, rarity: 'Legend', eventOnly: 'NIGHT', moon: true, glow: '#B9C8FF',
+      hp: Math.round(b.hp * 1.9), atk: Math.round(b.atk * 1.9), def: (b.def || 0) + 3, cost: b.cost + 75, cooldown: Math.max(16, b.cooldown || 15) });
+    Object.assign(c, o.top || {}); Object.assign(c.attack, o.attack || {});
+    if (o.support) c.support = Object.assign({}, c.support || {}, o.support);
+    c.nameTH = o.nameTH; c.name = o.name; c.kind = o.kind; c.description = o.description; c.passive = 'Moon Power';
+    c.skill = { name: o.skill, desc: 'ATK +5%/เลเวล' };
+    C[id] = c;
+  }
+  moon('MOON_DEER', 'ANI_DEER', { nameTH: 'กวางจันทรา ไดร์พายุแสง', name: 'Moon Deer', kind: 'ลำแสงทั้งแถว · เผา · ผลัก', skill: 'Moonbeam',
+    description: 'ไดร์เป่าผมแสงจันทร์ ยิงลำแสงร้อนทะลุทั้งแถว เผาต่อเนื่องแรงขึ้น และผลักซอมบี้ถอยหลัง', attack: { status: { type: 'burn', strength: 12, duration: 3 }, push: 0.1 } });
+  moon('MOON_WHISK_KORI', 'ATK_WHISK_KORI', { nameTH: 'โคริจันทรา วิปครีมน้ำแข็ง', name: 'Moon Whisk Kori', kind: 'โยน 3 ลูก · แช่แข็ง 3×3 · เล็ง 3 แถว', skill: 'Lunar Frost',
+    description: 'โยนวิปครีมน้ำแข็ง 3 ลูกติด เล็งได้ 3 แถว แช่แข็งทั้งกลุ่ม 3×3 นาน 3 วิ', attack: { shots: 3, burstGap: 0.3, aim3: true, freezeArea: { duration: 3 } } });
+  moon('MOON_ZAPPER_KUMA', 'HW_ZAPPER_KUMA', { nameTH: 'คุมะจันทรา ไม้ช็อตสายฟ้า', name: 'Moon Zapper Kuma', kind: 'สายฟ้ากระโดด 7 ตัว · ช็อต', skill: 'Moon Thunder',
+    description: 'ไม้ช็อตยุงพลังจันทร์ ปล่อยสายฟ้ากระโดดต่อ 6 ตัว เจาะเกราะ และช็อตให้หยุด', attack: { jumps: 6, status: { type: 'stun', strength: 1, duration: 0.5 } } });
+  moon('MOON_FOX', 'ANI_FOX', { nameTH: 'จิ้งจอกจันทรา ปืนน้ำทะลุฟ้า', name: 'Moon Fox', kind: 'ยิง 3 ทาง ทะลุทุกตัว · ช้า', skill: 'Silver Stream',
+    description: 'ปืนฉีดน้ำแสงเงิน ยิง 3 ทางพร้อมกัน ทะลุทุกตัว ทำให้ช้า 35%', attack: { pattern: 'tri', slope: 0.6, pierce: true, maxHits: 9, status: { type: 'slow', strength: 0.35, duration: 2 } } });
+  moon('MOON_FAN_KORI', 'DEF_FAN', { nameTH: 'โคริจันทรา พัดลมพายุ', name: 'Moon Fan Kori', kind: 'แทงก์ · ผลักแรง · สะท้อน', skill: 'Moon Gale',
+    description: 'พัดลมพายุแสงจันทร์ HP สูงมาก ผลักซอมบี้กระเด็นไกล สะท้อนดาเมจประชิด 25%', top: { hp: 2600, reflect: 0.25, damageReduction: 0.25 }, attack: { distance: 1.6 } });
+  moon('MOON_WOK_PANDA', 'HW_WOK_PANDA', { nameTH: 'แพนด้าจันทรา กระทะไฟเงิน', name: 'Moon Wok Panda', kind: 'โยนไฟ 2 ลูก · ระเบิดกว้าง · เผาแรง', skill: 'Silver Flame',
+    description: 'โยนกระทะไฟแสงเงิน 2 ลูก ระเบิดวงกว้าง เผาแรงขึ้นสองเท่า', attack: { shots: 2, burstGap: 0.3, splashRadius: 1.3, status: { type: 'burn', strength: 16, duration: 4 } } });
+  moon('MOON_YARN_BEAR', 'KT_YARN_BEAR', { nameTH: 'หมีจันทรา ไหมพรมดาว', name: 'Moon Yarn Bear', kind: 'ไหมพรมมัด 3 แถว · มึนนาน', skill: 'Star Yarn',
+    description: 'โยนไหมพรมดาว เล็งได้ 3 แถว มัดซอมบี้ทั้งกลุ่มให้มึน 2.2 วิ', attack: { aim3: true, splashRadius: 1.1, status: { type: 'stun', strength: 1, duration: 2.2 } } });
+  moon('MOON_ELEPHANT', 'ANI_ELEPHANT', { nameTH: 'ช้างจันทรา ปืนใหญ่แสง', name: 'Moon Elephant', kind: 'ปืนใหญ่ทะลุ · ระเบิด · กระเด็น', skill: 'Moon Cannon',
+    description: 'ปืนใหญ่น้ำแสงจันทร์ ลูกใหญ่ทะลุทั้งแถว ระเบิดรอบตัว และกระแทกถอยหลัง', attack: { pattern: 'piercing', maxHits: 6, splashRadius: 0.7, knock: 0.7 } });
+  RK.Data.moonHeroes = ['MOON_DEER', 'MOON_WHISK_KORI', 'MOON_ZAPPER_KUMA', 'MOON_FOX', 'MOON_FAN_KORI', 'MOON_WOK_PANDA', 'MOON_YARN_BEAR', 'MOON_ELEPHANT'];
+})();

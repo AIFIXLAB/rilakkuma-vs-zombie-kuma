@@ -68,7 +68,7 @@
     skin(id, costume) { const c = costume && RK.Data.costumes[costume]; if (!c || !c.tint) return this.images[id]; return this.recolor(id, c.tint, c.amount, c.dark) || this.images[id]; },
     // special-colour heroes: build their sprite from the base character's art once everything is loaded
     makeVariants() {
-      for (const c of Object.values(RK.Data.characters)) {
+      for (const c of Object.values(RK.Data.characters).concat(Object.values(RK.Data.enemies))) {   // heroes + night mutants / shadow bosses
         const v = c.variant; if (!v || this.images[c.asset] || !this.images[v.base]) continue;
         const img = this.recolor(v.base, v.tint, v.amount, v.dark);
         if (img) this.images[c.asset] = img;
@@ -88,6 +88,25 @@
       const dx = x + (w - dw) / 2, dy = alignBottom ? y + h - dh : y + (h - dh) / 2; ctx.drawImage(img, dx, dy, dw, dh); return { x: dx, y: dy, w: dw, h: dh };
     },
     get(id) { return this.images[id]; },
+    // Chapter 2 night boards: '<MAP>_NIGHT' / 'BG_SELECT_TOWN_NIGHT' are built from the day picture on first use
+    defineNight(ids) {
+      ids.forEach(base => { const key = base + '_NIGHT'; let made = null;
+        Object.defineProperty(this.images, key, { configurable: true, enumerable: false, get: () => made || (this.images[base] ? (made = this.night(this.images[base])) : undefined), set: v => { made = v; } }); });
+    },
+    night(img) {
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'), W = c.width, H = c.height;
+      x.drawImage(img, 0, 0);
+      x.globalCompositeOperation = 'multiply'; x.fillStyle = '#5A5CB4'; x.fillRect(0, 0, W, H);   // blue night
+      x.globalCompositeOperation = 'source-over'; x.fillStyle = 'rgba(16,10,48,0.26)'; x.fillRect(0, 0, W, H);
+      x.globalCompositeOperation = 'screen';   // moonlight from the top right
+      let g = x.createRadialGradient(W * 0.82, H * 0.08, 10, W * 0.82, H * 0.08, W * 0.55); g.addColorStop(0, 'rgba(190,200,255,0.55)'); g.addColorStop(0.35, 'rgba(120,130,220,0.18)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.fillRect(0, 0, W, H);
+      x.globalCompositeOperation = 'multiply';   // darker edges
+      g = x.createRadialGradient(W / 2, H * 0.55, H * 0.35, W / 2, H * 0.55, W * 0.7); g.addColorStop(0, 'rgba(225,225,245,1)'); g.addColorStop(1, 'rgba(60,50,110,1)');
+      x.fillStyle = g; x.fillRect(0, 0, W, H);
+      x.globalCompositeOperation = 'source-over';
+      return c;
+    },
     // Draw image fitted inside box (keeps aspect ratio — doc 22.2 "ไม่บีบภาพ")
     drawFit(ctx, id, x, y, w, h, alignBottom) {
       const img = this.images[id]; if (!img) return null;
